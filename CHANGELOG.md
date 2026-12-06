@@ -3,6 +3,22 @@
 Versions follow SemVer: patch = fix in existing behavior, minor = new skill/agent/rule,
 major = change that needs action in installed repos.
 
+## 0.4.0 — 2026-12-06
+
+### Added
+- `rules/responsive.md`: every frontend change must work from 320 px to desktop. Loads only
+  when Claude works on UI files (`paths` frontmatter). Covers widths to check (320, 375, 768,
+  1024, 1440), mobile-first breakpoints, layout/content/navigation/touch/zoom rules, a
+  Playwright horizontal-overflow check and screenshots to look at.
+- `/brainstorm`: specs get a `## Responsive layout` section; the UI questions ask how the
+  layout adapts per width, not whether mobile is needed.
+- `/verify`: UI diffs get the responsive check per page and width, or `Not run` with a reason.
+- `/code-review`: responsive checklist; a UI change without evidence at 320/768/1440 is a
+  major finding.
+- `test-writer`: responsive Playwright tests for UI changes.
+- Structure tests: every non-profile rule has a `paths` list; rule files named in `CLAUDE.md`
+  exist.
+
 ## 0.3.0 — 2026-12-06
 
 ### Removed

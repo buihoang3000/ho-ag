@@ -32,7 +32,8 @@ Implement, then Verify.
 - Plan: before a large change, state a short plan with `## Plan`, `## Assumptions`,
   `## Not requested — needs your OK`. Nothing the user did not ask for is done without OK.
 - Verify: run `/verify` (or a real check: tests, build, linter) and report the command and its
-  result. Never claim more than you verified. Read exit codes as `<cmd> > log 2>&1; echo
+  result. Never claim more than you verified. UI changes must be responsive from 320 px to
+  desktop and checked at each width in `.claude/rules/responsive.md`. Read exit codes as `<cmd> > log 2>&1; echo
   "exit=$?"`, never through a pipe (the user's shell is zsh, where `PIPESTATUS` is empty).
 - Review: for non-trivial changes, run `/code-review` so a fresh context checks the diff; fix
   the blockers, list the rest in the report.

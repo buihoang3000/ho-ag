@@ -27,6 +27,10 @@ tests → build → e2e. `next build` counts: it catches server/client component
 that `tsc` misses. Run e2e under a time limit (`timeout 600 <cmd>`) so a hanging browser cannot
 stall the session.
 
+- **Responsive**: when the diff touches UI (components, pages, styles), run the overflow
+  check and look at the screenshots described in `.claude/rules/responsive.md` for every page
+  the change touches, and report each width. Needs the app running (dev server or `next
+  start`) and Playwright; without them report `Not run: responsive — <reason>`.
 - **Exit codes**: send output to a file and read `$?` right after
   (`<cmd> > /tmp/verify-lint.log 2>&1; echo "exit=$?"`), then read the log. Never take the exit
   code through a pipe: the user's shell may be zsh, where `${PIPESTATUS[0]}` is empty, and

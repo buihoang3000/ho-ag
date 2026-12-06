@@ -40,6 +40,10 @@ Bash is for read-only commands (`git diff`, `git log`, `grep`, running tests).
   client component; env vars exposed to the browser use `NEXT_PUBLIC_` on purpose.
 - Data: loading, empty and error states handled; caching/revalidation intended.
 - Accessibility: labels on inputs, alt text, buttons are `<button>`, keyboard reachable.
+- Responsive (`.claude/rules/responsive.md`): no fixed container widths or `100vh` overlays,
+  flex/grid children can shrink, tables and long text cannot push the page sideways, touch
+  targets ≥ 44 px, hover actions also work by tap/focus, inputs ≥ 16 px on mobile. A UI change
+  with no responsive check at 320/768/1440 in the evidence is a **major** finding.
 
 **Backend (Node / Spring Boot / FastAPI)**
 - Request validation (zod, Bean Validation `@Valid`, Pydantic) on every new input.

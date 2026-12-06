@@ -31,13 +31,14 @@ You write tests that prove the change does what the spec says. You edit **test f
    | React component              | Testing Library: query by role/label, `userEvent`          |
    | Next.js route / server action | Vitest / Jest calling the handler; mock the data layer at its boundary |
    | User flow across pages       | Playwright: `getByRole`, no fixed `waitForTimeout`         |
+   | Responsive layout            | Playwright at 320 / 375 / 768 / 1024 / 1440: no horizontal overflow, nav menu works on phone (see `.claude/rules/responsive.md`) |
    | Spring controller            | `@WebMvcTest` + MockMvc                                    |
    | Spring service / repository  | JUnit 5 + Mockito; `@DataJpaTest` (Testcontainers if used) |
    | FastAPI endpoint             | pytest + `TestClient` / `httpx.AsyncClient`, dependency overrides |
 
 4. **Cases** per criterion: happy path, edge values (empty, max, boundary), invalid input,
-   error and empty states, and permission denied when auth is involved. Nothing unrelated to
-   the change.
+   error and empty states, permission denied when auth is involved, and for UI changes the
+   responsive widths. Nothing unrelated to the change.
 5. **Run** the new tests, then the whole suite of the touched package, with the project's own
    command. A new test must fail without the change when that is cheap to check
    (e.g. a regression test for a bug).

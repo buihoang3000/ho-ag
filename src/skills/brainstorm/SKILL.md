@@ -21,7 +21,9 @@ Cover, in this order, only what applies:
 
 1. **Goal**: who uses it, what problem it solves, how we know it works.
 2. **Scope**: must-have vs later; what is explicitly out of scope.
-3. **UI** (if any): pages/routes, main states (loading, empty, error), mobile or not.
+3. **UI** (if any): pages/routes, main states (loading, empty, error), and the layout at
+   phone, tablet and desktop widths (responsive is required; ask how it should adapt, not
+   whether).
 4. **Data**: new entities/fields, relations, who can read or change them.
 5. **API**: endpoints or server actions, request/response shape, auth.
 6. **Edge cases**: invalid input, concurrency, large data, permission denied.
@@ -41,6 +43,8 @@ Status: draft | approved | implemented
 ### In
 ### Out
 ## User flow
+## Responsive layout
+- phone (320–767): … / tablet (768–1023): … / desktop (1024+): …
 ## Data model
 ## API
 ## Edge cases

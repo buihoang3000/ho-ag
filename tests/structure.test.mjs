@@ -87,6 +87,19 @@ describe('agents', () => {
   });
 });
 
+describe('rules', () => {
+  for (const f of readdirSync(path.join(SRC, 'rules')).filter((x) => x.endsWith('.md') && x !== 'profile.md')) {
+    test(`${f}: has a paths list so it only loads for matching files`, () => {
+      const text = read(SRC, 'rules', f);
+      assert.match(text, /^---\npaths:\n(\s+- "[^"]+"\n)+---\n/, 'missing or malformed paths frontmatter');
+    });
+  }
+  test('responsive rule covers the widths the skills refer to', () => {
+    const text = read(SRC, 'rules', 'responsive.md');
+    for (const w of ['320', '375', '768', '1024', '1440']) assert.ok(text.includes(w), w);
+  });
+});
+
 describe('CLAUDE.md', () => {
   const claude = read(SRC, 'CLAUDE.md');
   test('every /skill it names exists', () => {
@@ -97,6 +110,11 @@ describe('CLAUDE.md', () => {
   test('every agent it names exists', () => {
     for (const name of ['codebase-explorer', 'web-researcher', 'test-writer']) {
       if (claude.includes(name)) assert.ok(agents.includes(`${name}.md`), name);
+    }
+  });
+  test('every .claude/rules file it names exists', () => {
+    for (const [, name] of claude.matchAll(/\.claude\/rules\/([\w-]+\.md)/g)) {
+      assert.ok(existsSync(path.join(SRC, 'rules', name)), `CLAUDE.md names rules/${name}, which does not exist`);
     }
   });
   test('the profile rule it points to exists', () => {
