@@ -64,8 +64,7 @@
       "Bash(vercel:*)",
       "Bash(ssh:*)",
       "Bash(scp:*)",
-      "Bash(rsync:*)",
-      "Bash(agy:*)"
+      "Bash(rsync:*)"
     ],
     "allow": [
       "Bash(git status:*)",

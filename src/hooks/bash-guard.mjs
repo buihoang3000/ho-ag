@@ -316,7 +316,7 @@ function checkSegment(seg, next, heredocBodies, depth) {
     if (['sh', 'bash', 'zsh', 'dash'].includes(real)) block('piping a download straight into a shell.');
   }
 
-  // 10. Antigravity must keep its own approvals.
+  // 10. Antigravity CLI, if someone runs it: never with all approvals switched off.
   if (bin === 'agy' && args.some((w) => w.v.startsWith('--dangerously-skip-permissions'))) {
     block('`agy --dangerously-skip-permissions` lets Antigravity run any command unchecked. Grant the specific permissions it needs instead.');
   }

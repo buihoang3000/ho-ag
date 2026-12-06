@@ -1,0 +1,12 @@
+{
+  "$comment": "Files ho-ag used to install and no longer ships. install.sh removes one only when its content is a known ho-ag version (sha256), so a file the user changed is left alone.",
+  "files": {
+    ".claude/skills/delegate-agy/SKILL.md": {
+      "removedIn": "0.3.0",
+      "sha256": [
+        "364d7270a625e0aef83e3163a2621847671db1ee471d1b16e56ac0cf541bf0d0",
+        "bb150ab4d353d14a5bdf6c111da5340852be70935b83c714bf40efdb9254fd42"
+      ]
+    }
+  }
+}

@@ -119,14 +119,21 @@ for dir in rules skills agents hooks; do
   done < <(find "$SRC/$dir" -type f ! -name '.gitkeep' ! -name '.DS_Store' -print0 | sort -z)
 done
 
+# Files older ho-ag versions installed and this one no longer ships.
+if command -v node >/dev/null 2>&1 && [ -f "$HERE/legacy/obsolete.json" ]; then
+  obsolete_args=""
+  [ $DRY_RUN -eq 1 ] && obsolete_args="--dry-run"
+  obsolete=$(node "$HERE/scripts/remove-obsolete.mjs" $obsolete_args "$TARGET" "$HERE/legacy/obsolete.json" 2>&1) || true
+  if [ -n "$obsolete" ]; then printf '%s\n' "$obsolete" | sed 's/^/  /'; fi
+fi
+
 if [ $DRY_RUN -eq 0 ] && [ -d "$TARGET/.claude/hooks" ]; then
   chmod +x "$TARGET"/.claude/hooks/*.mjs 2>/dev/null || true
 fi
 
 # --- .gitignore ------------------------------------------------------------------------------
 GITIGNORE="$TARGET/.gitignore"
-IGNORE_LINES="docs/tasks/
-CLAUDE.local.md
+IGNORE_LINES="CLAUDE.local.md
 .claude/settings.local.json
 CLAUDE.md.bak
 AGENTS.md.bak

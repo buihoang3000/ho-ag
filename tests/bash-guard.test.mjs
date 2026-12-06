@@ -98,7 +98,7 @@ const groups = {
   'antigravity': [
     ['agy -p "do it" --dangerously-skip-permissions', 'block'],
     ['cd app && agy --dangerously-skip-permissions -p x', 'block'],
-    ['agy -p "Implement docs/tasks/cart/task.md" --output-format json --print-timeout 30m', 'allow'],
+    ['agy -p "explain src/app.ts"', 'allow'],
   ],
   'guard layer': [
     ['sed -i s/2/0/ .claude/hooks/bash-guard.mjs', 'block'],

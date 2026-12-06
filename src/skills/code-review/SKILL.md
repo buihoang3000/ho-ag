@@ -18,8 +18,7 @@ Bash is for read-only commands (`git diff`, `git log`, `grep`, running tests).
 2. Find the task or plan this diff is for, from the conversation. Judge everything against it.
 3. Read the code around each hunk; do not judge hunks in isolation.
 4. Evidence about the runtime (Node/Java version, OS, CI result, browser) comes from logs and
-   outputs of the actual run: CI logs, `docs/tasks/*/run-*.json`, command output shown in this
-   session. Never infer it from your own shell: it may use another Node version or skip
+   outputs of the actual run: CI logs, test reports, command output shown in this session. Never infer it from your own shell: it may use another Node version or skip
    `.nvmrc`. No evidence → write "not shown", not "verified".
 
 ## 2. Checklist

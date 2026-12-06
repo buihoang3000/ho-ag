@@ -1,7 +1,8 @@
 # ho-ag
 
 My own Claude Code baseline: the instructions, rules, skills, subagents and guard hooks that
-Claude Code (and Antigravity, through `AGENTS.md`) loads when it works in my projects.
+Claude Code loads when it works in my projects; `AGENTS.md` gives other coding agents the
+same rules.
 
 ## Layout
 
@@ -11,7 +12,7 @@ them). `install.sh` copies them into a target repo as `CLAUDE.md` + `.claude/`.
 | Path            | Becomes in a target repo | What it is                                      |
 |-----------------|--------------------------|-------------------------------------------------|
 | `src/CLAUDE.md` | `CLAUDE.md`              | Working agreement, loaded every session         |
-| `src/AGENTS.md` | `AGENTS.md`              | Same rules for Antigravity / other agents       |
+| `src/AGENTS.md` | `AGENTS.md`              | Same rules for other coding agents              |
 | `src/rules/`    | `.claude/rules/`         | Extra rules (profile always; others on demand)  |
 | `src/settings.json` | `.claude/settings.json` | Permissions (allow / ask / deny) + hook wiring |
 | `src/hooks/`    | `.claude/hooks/`         | Node.js scripts that block dangerous actions    |
@@ -31,14 +32,15 @@ cd ~/Documents/ho-ag
 
 What it does:
 
-- Copies `src/` to `CLAUDE.md`, `AGENTS.md` (for Antigravity) and `.claude/` in the target.
+- Copies `src/` to `CLAUDE.md`, `AGENTS.md` (for other coding agents) and `.claude/` in the target.
 - A file that already exists and differs is saved as `<file>.bak` first; identical files are
   skipped, so re-running after you change ho-ag is safe. Your own files in `.claude/` stay.
 - `AGENTS.md` is shared with other tools (`next dev` can add its own blocks), so ho-ag only
   owns the text between `<!-- ho-ag:begin -->` and `<!-- ho-ag:end -->`; everything else in the
   file is kept on every install.
-- Adds to `.gitignore`: `docs/tasks/`, `CLAUDE.local.md`, `.claude/settings.local.json` and
-  the `.bak` files.
+- Adds to `.gitignore`: `CLAUDE.local.md`, `.claude/settings.local.json` and the `.bak` files.
+- Removes files an older ho-ag installed and no longer ships (listed in
+  `legacy/obsolete.json`), but only when you did not change them.
 - If the project uses Prettier, adds `CLAUDE.md`, `AGENTS.md` and `.claude/` to
   `.prettierignore` so formatting never rewrites the agent instructions.
 - Writes the installed version to `.claude/ho-ag-version`.
@@ -67,8 +69,8 @@ Run them after every change to `src/` or `install.sh`.
 - [x] 2. `rules/profile.md` — who I am, how to explain things to me
 - [x] 3. `settings.json` — permission baseline
 - [x] 4. Guard hooks — `bash-guard.mjs`, `file-guard.mjs` (Node.js)
-- [x] 5. Skills — `/brainstorm`, `/verify`, `/code-review`, `/commit`, `/delegate-agy`
+- [x] 5. Skills — `/brainstorm`, `/verify`, `/code-review`, `/commit` (`/delegate-agy` removed in 0.3.0)
 - [x] 6. Subagents — `codebase-explorer`, `web-researcher`, `test-writer`
-- [x] 7. `install.sh` — install into another repo (+ `AGENTS.md` so Antigravity follows the same rules, + `docs/tasks/` in `.gitignore`)
+- [x] 7. `install.sh` — install into another repo (+ `AGENTS.md` for other coding agents)
 - [x] 8. Tests for hooks and installer (`npm test`)
 - [x] 9. Stand-alone: no references to the original reference project

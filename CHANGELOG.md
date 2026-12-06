@@ -3,6 +3,27 @@
 Versions follow SemVer: patch = fix in existing behavior, minor = new skill/agent/rule,
 major = change that needs action in installed repos.
 
+## 0.3.0 — 2026-12-06
+
+### Removed
+- `/delegate-agy` and the hand-off flow to the Antigravity CLI. Claude implements, with
+  `test-writer` and `/code-review` keeping the same review bar.
+- Mentions of it in `CLAUDE.md`, the `task file` section of `AGENTS.md`, the `agy` ask rule in
+  `settings.json`, and `docs/tasks/` in the `.gitignore` lines the installer adds.
+
+### Changed
+- `AGENTS.md` is now written for any coding agent (Cursor, Codex, Antigravity, …): how to
+  implement a spec, evidence per AC, foreground commands.
+
+### Kept on purpose
+- The guard still blocks `agy --dangerously-skip-permissions` (hook and deny rule), in case
+  the CLI is run by hand.
+
+### Installer
+- Removes files an older ho-ag installed and no longer ships (`legacy/obsolete.json`), only
+  when their content is a known ho-ag version; a file you changed is kept and reported.
+  Upgrading from 0.2.0 removes `.claude/skills/delegate-agy/`.
+
 ## 0.2.0 — 2026-12-06
 
 Lessons from the first real project that used ho-ag.

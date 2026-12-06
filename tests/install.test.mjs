@@ -67,7 +67,7 @@ describe('install.sh', () => {
     install(['-y', target]);
     const lines = read(target, '.gitignore').split('\n');
     assert.equal(lines[0], 'node_modules/');
-    for (const l of ['docs/tasks/', 'CLAUDE.local.md', '.claude/settings.local.json', 'CLAUDE.md.bak']) {
+    for (const l of ['CLAUDE.local.md', '.claude/settings.local.json', 'CLAUDE.md.bak']) {
       assert.ok(lines.includes(l), `missing ${l}`);
     }
   });
@@ -130,7 +130,8 @@ describe('install.sh', () => {
     const text = read(target, 'AGENTS.md');
     assert.match(text, /^<!-- ho-ag:begin/);
     assert.ok(text.includes(nextBlock));
-    assert.equal(text.split(legacy.trimEnd()).length - 1, 1, 'ho-ag text duplicated');
+    assert.ok(!text.includes(legacy.trimEnd()), 'old ho-ag text left behind');
+    assert.equal(text.split(read(SRC, 'AGENTS.md').trimEnd()).length - 1, 1, 'new ho-ag text missing or duplicated');
     assert.equal(read(target, 'AGENTS.md.bak'), legacy + '\n' + nextBlock);
   });
 
@@ -146,7 +147,8 @@ describe('install.sh', () => {
     const text = read(target, 'AGENTS.md');
     assert.match(text, /^<!-- ho-ag:begin/);
     assert.ok(text.includes(nextBlock), 'next.js block lost');
-    assert.equal((text.match(/^Rules for Antigravity/gm) || []).length, 1, 'ho-ag text duplicated');
+    assert.equal((text.match(/^Rules for Antigravity and any other agent/gm) || []).length, 0, 'old ho-ag text left behind');
+    assert.equal((text.match(/ho-ag:begin/g) || []).length, 1, 'ho-ag block duplicated');
     assert.ok(existsSync(path.join(target, 'AGENTS.md.bak')));
   });
 
@@ -177,6 +179,43 @@ describe('install.sh', () => {
     writeFileSync(path.join(target, 'package.json'), '{"devDependencies":{"eslint":"^9.0.0"}}');
     install(['-y', target]);
     assert.ok(!existsSync(path.join(target, '.prettierignore')));
+  });
+
+  test('an obsolete file from an older ho-ag is removed when unchanged', () => {
+    const target = gitRepo();
+    const { files } = JSON.parse(read(ROOT, 'legacy', 'obsolete.json'));
+    const rel = '.claude/skills/delegate-agy/SKILL.md';
+    assert.ok(files[rel], 'test expects delegate-agy in obsolete.json');
+    const old = spawnSync('git', ['-C', ROOT, 'show', '1efc380:src/skills/delegate-agy/SKILL.md'], { encoding: 'utf8' });
+    assert.equal(old.status, 0, 'needs the ho-ag git history');
+    mkdirSync(path.join(target, '.claude/skills/delegate-agy'), { recursive: true });
+    writeFileSync(path.join(target, rel), old.stdout);
+    const r = install(['-y', target]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /removed \.claude\/skills\/delegate-agy\/SKILL\.md/);
+    assert.ok(!existsSync(path.join(target, '.claude/skills/delegate-agy')), 'empty folder left');
+    assert.ok(existsSync(path.join(target, '.claude/skills/verify/SKILL.md')));
+  });
+
+  test('an obsolete file the user changed is kept', () => {
+    const target = gitRepo();
+    const rel = '.claude/skills/delegate-agy/SKILL.md';
+    mkdirSync(path.join(target, '.claude/skills/delegate-agy'), { recursive: true });
+    writeFileSync(path.join(target, rel), 'my own version\n');
+    const r = install(['-y', target]);
+    assert.match(r.stdout, /kept \.claude\/skills\/delegate-agy\/SKILL\.md/);
+    assert.equal(read(target, rel), 'my own version\n');
+  });
+
+  test('--dry-run reports obsolete files but keeps them', () => {
+    const target = gitRepo();
+    const rel = '.claude/skills/delegate-agy/SKILL.md';
+    const old = spawnSync('git', ['-C', ROOT, 'show', '1efc380:src/skills/delegate-agy/SKILL.md'], { encoding: 'utf8' });
+    mkdirSync(path.join(target, '.claude/skills/delegate-agy'), { recursive: true });
+    writeFileSync(path.join(target, rel), old.stdout);
+    const r = install(['--dry-run', target]);
+    assert.match(r.stdout, /removed \.claude\/skills\/delegate-agy/);
+    assert.ok(existsSync(path.join(target, rel)));
   });
 
   test('the installed hooks work in the target repo', () => {
