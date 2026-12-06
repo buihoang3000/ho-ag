@@ -24,9 +24,24 @@ export function readInput() {
 // Placeholder templates stay readable and editable; they must hold fake values only.
 const DOTENV_TEMPLATE = /^\.env\.(example|sample|template|dist)$/;
 
+// Strips quotes, backticks and punctuation that surround a word in prose or markdown,
+// e.g. `.env.example`: -> .env.example, (.env.local) -> .env.local
+export function normalizeToken(raw) {
+  let t = String(raw).replace(/^[`'"(\[{]+/, '');
+  // Trailing punctuation, in any mix: `.env`.  .env.example`:  (.env.local),
+  // A sentence-ending dot is not part of the name; "." and ".." stay (they are paths).
+  for (let prev = ''; prev !== t; ) {
+    prev = t;
+    t = t.replace(/[`'")\]},;:!?]+$/, '');
+    if (!/^\.+\/?$/.test(t)) t = t.replace(/(?<=[^./])\.+$/, '');
+  }
+  return t;
+}
+
 // Returns a reason string when the path looks like secret material, else null.
 export function secretReason(rawPath) {
-  const p = String(rawPath).replace(/^['"]+|['"),;]+$/g, '');
+  const p = normalizeToken(rawPath);
+  if (p === '') return null;
   const base = p.split('/').pop();
   if (/^\.env/.test(base) && !DOTENV_TEMPLATE.test(base)) {
     return `"${p}" is a dotenv file (only .env.example/.sample/.template/.dist are allowed).`;
@@ -43,5 +58,11 @@ export function secretReason(rawPath) {
 
 // The guard layer itself: the agent must not be able to switch it off.
 export function isGuardFile(rawPath) {
-  return /(^|\/)\.claude\/(hooks\/|settings(\.local)?\.json$)/.test(String(rawPath));
+  return /(^|\/)\.claude\/(hooks\/|settings(\.local)?\.json$)/.test(normalizeToken(rawPath));
+}
+
+// A destination that would put files into the guard layer (cp/mv/ln into .claude/ or .claude/hooks/).
+export function isGuardTarget(rawPath) {
+  const p = normalizeToken(rawPath);
+  return isGuardFile(p) || /(^|\/)\.claude(\/hooks)?\/?$/.test(p);
 }

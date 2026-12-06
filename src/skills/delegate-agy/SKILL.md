@@ -6,12 +6,24 @@ disable-model-invocation: true
 
 # Delegate to Antigravity, accept only 100%
 
-Roles: **Antigravity implements, Claude plans and reviews.** In this flow you do not edit
-source or test files yourself, unless the user picks "Claude takes over" in step 5.
+Roles: **Antigravity implements, Claude plans and reviews.** In this flow you do not write
+source or test code yourself, unless the user picks "Claude takes over" in step 5. During
+review you may only:
+- **revert out-of-scope changes** Antigravity made: `git checkout BASE -- <file>` for a tracked
+  file, `rm <file>` for a new file outside `## Allowed files`; list each one in the review;
+- **edit the spec to apply a decision the user made** (an answered question, a changed AC),
+  then re-check spec sync.
 
 ## 1. Preflight (stop and tell the user if any fails)
 
-1. `command -v agy` succeeds. If not, the user installs and logs in to the Antigravity CLI.
+1. `command -v agy` succeeds, **and agy is logged in**. Exit code 0 proves nothing (a run
+   without login still exits 0), so probe it:
+   ```bash
+   agy -p "Reply with the single word pong." --output-format json --print-timeout 2m \
+     > /tmp/agy-probe.json 2>&1; echo "exit=$?"
+   ```
+   PASS only when the JSON has `"status": "SUCCESS"` and the response contains `pong`.
+   Otherwise the user runs `agy` once in a terminal to log in.
 2. An approved spec exists in `docs/specs/` with numbered criteria (AC1, AC2, …) and
    `## Files`. If not, run `/brainstorm` first.
 3. On a feature branch (not `main`/`master`) with a clean working tree (`git status` empty),
@@ -19,7 +31,19 @@ source or test files yourself, unless the user picks "Claude takes over" in step
 4. `docs/tasks/` is listed in `.gitignore` (task files and run logs are scratch and may hold
    command output). If not, ask the user before adding it.
 5. Record the start point: `git rev-parse HEAD` → BASE.
-6. Paused task: if `docs/tasks/<slug>/task.md` starts with `Status: paused`, do not write a new
+6. Node version: if the repo has `.nvmrc` or `.node-version`, find that Node's `bin` folder
+   once and put it first on `PATH` for every agy run, instead of asking agy to run `nvm use`
+   (a compound command agy may refuse). With nvm:
+   ```bash
+   NODE_BIN="$(dirname "$(bash -c '. "$NVM_DIR/nvm.sh" >/dev/null 2>&1 && nvm which "$(cat .nvmrc)"')")"
+   "$NODE_BIN/node" --version   # must match .nvmrc
+   ```
+   Not found → ask the user where that Node version is installed.
+7. Permissions for this run: check `agy --help` for a `--settings` flag. If it exists, grant
+   permissions **for this run only** (see step 3). If not, show the user the exact rules to add
+   to `permissions.allow` in `~/.gemini/antigravity-cli/settings.json` and wait for their OK;
+   never edit that global file yourself.
+8. Paused task: if `docs/tasks/<slug>/task.md` starts with `Status: paused`, do not write a new
    task file. Show the user the saved failing rows, remove the paused status, and resume with
    its `conversation_id` (step 5, fix prompt), using the saved BASE.
 
@@ -35,6 +59,8 @@ Create `docs/tasks/<slug>/task.md`:
   the question under "## Questions from implementer" instead of guessing.
 - Touch only the allowed files. Write or update tests for every criterion.
 - Never skip, delete or weaken a test. Run the checks below before finishing.
+- Run every command in the foreground and wait for it to finish. Never start a background
+  process (`&`, watch mode, dev servers). Do not end your turn while a command is running.
 ## Acceptance criteria
 <copy AC1..ACn from the spec, word for word>
 ## Allowed files
@@ -48,18 +74,47 @@ Create `docs/tasks/<slug>/task.md`:
 
 ## 3. Run Antigravity
 
-```bash
-agy -p "Implement docs/tasks/<slug>/task.md. Read it fully and follow its rules." \
-  --output-format json --print-timeout 30m \
-  > docs/tasks/<slug>/run-1.json 2> docs/tasks/<slug>/run-1.err
+Write the run permissions to `docs/tasks/<slug>/agy-settings.json`, built from `## Allowed
+files` and `## Checks to run`. Sample (rule form `action(target)`; adjust names and paths):
+
+```json
+{
+  "permissions": {
+    "allow": [
+      "write_file(/abs/path/to/repo/app/(shop)/cart)",
+      "write_file(/abs/path/to/repo/tests/cart)",
+      "command(regex:(npm|pnpm) (run )?(lint|typecheck|test|build)( .*)?)",
+      "command(regex:npx (tsc|eslint|prettier|vitest|playwright|next) .*)",
+      "command(regex:git (status|diff|log|show)( .*)?)"
+    ]
+  }
+}
 ```
 
-- Run it in the background and wait for it to finish; a run can take longer than one shell call.
+Add `command(regex:npm (ci|install))` only when the spec names a new dependency. Never allow
+`git push`, `git commit`, migrations or anything outside the repo.
+
+```bash
+PATH="$NODE_BIN:$PATH" agy -p "Implement docs/tasks/<slug>/task.md. Read it fully and follow its rules." \
+  --settings "$(cat docs/tasks/<slug>/agy-settings.json)" \
+  --output-format json --print-timeout 30m \
+  > docs/tasks/<slug>/run-1.json 2> docs/tasks/<slug>/run-1.err; echo "exit=$?"
+```
+
+- Drop `PATH="$NODE_BIN:$PATH"` when there is no `.nvmrc`; drop `--settings` when agy has no
+  such flag (the user granted permissions in step 1.7).
+- Run it in the background on your side and wait for it to finish; a run can take longer than
+  one shell call. Read exit codes as above (`; echo "exit=$?"`), never through a pipe: in zsh
+  `${PIPESTATUS[0]}` is empty.
 - **Never** pass `--dangerously-skip-permissions` (the guard hook blocks it).
-- Exit code 0 does **not** mean success. Read `status` and `conversation_id` from the JSON and
-  read the `.err` file: in headless mode an action that needed approval is soft-denied and
-  only reported on stderr. A denied action → tell the user which permission to pre-approve in
-  `~/.gemini/antigravity-cli/settings.json` (`permissions.allow`), then rerun.
+- **A run counts only when all of these hold** — otherwise it is a failed run, not a review round:
+  1. `status` in the JSON is `SUCCESS`;
+  2. `denied_actions` in the JSON (if the field is present) is empty;
+  3. `run-<n>.err` has no soft-denied notice (headless mode denies silently and keeps going);
+  4. `git status` / `git diff BASE` shows changes — `SUCCESS` with no changes means agy did
+     nothing.
+  For a denied action, add the rule the notice names to `agy-settings.json` (or ask the user to
+  grant it), then rerun the same round.
 
 ## 4. Review gate: done only when every row is PASS
 
@@ -80,8 +135,10 @@ Write the table with PASS/FAIL and the evidence into `docs/tasks/<slug>/review-<
 
 - **Any FAIL** → write a fix prompt listing only the failing rows, each with the expected
   result, the actual result and `path:line`. Resume the same Antigravity conversation:
-  `agy -p "<fix prompt>" --conversation <conversation_id> --output-format json --print-timeout 30m`.
-  Then repeat step 4 in full (a fix can break something that passed before).
+  `agy -p "<fix prompt>" --conversation <conversation_id>` with the same `PATH`, `--settings`,
+  output and timeout options as step 3, writing `run-<n>.json` / `run-<n>.err`. Apply the same
+  "a run counts only when" checks, then repeat step 4 in full (a fix can break something that
+  passed before).
 - **Questions from implementer** → ask the user, update the spec if they decide so, then resume.
 - **After 3 fix rounds that still fail** (or earlier, when the same row fails twice for the
   same reason), stop and ask the user with AskUserQuestion. Show the latest review table first,
@@ -110,8 +167,11 @@ acceptance criteria pass.
 ## Notes / Risks
 ```
 
-2. Set the spec's status line to `Status: implemented`. The spec, the commit and this report
-   are the lasting record of the feature.
-3. Delete the whole task folder: `rm -r docs/tasks/<slug>` (task file, run logs, reviews). It
-   is scratch work and never committed; the final review table is already in the report.
-4. Do not commit or push; the user decides (`/commit`).
+2. Set the spec's status line to `Status: implemented` — only when every AC was verified where
+   it actually runs. An AC that needs an outside system (CI, GitHub, a deploy) keeps the spec at
+   `approved`, with a line `Pending: AC<n> — check on <system>` until it is checked there.
+   The spec, the commit and this report are the lasting record of the feature.
+3. Delete the whole task folder: `rm -r docs/tasks/<slug>` (task file, run logs, reviews,
+   `agy-settings.json`). It is scratch work and never committed; the final review table is
+   already in the report.
+4. Do not commit or push. You cannot start `/commit` yourself: tell the user to run it.

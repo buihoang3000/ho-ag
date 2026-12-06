@@ -1,30 +1,151 @@
 #!/usr/bin/env node
 // PreToolUse hook for the Bash tool. Unlike settings.json prefix rules, it sees the
 // whole command, so flag order, chaining (&&, ;, |) and `cat .env` cannot slip past.
-// A block here wins over any allow rule. Patterns are deliberately broad:
-// a false positive only means the user runs the command themselves.
+// A block here wins over any allow rule.
+//
+// The command is parsed with a small shell-like tokenizer (quotes, escapes, heredocs,
+// $(...), redirects), so rules look at what a command *does* — the program, its path
+// arguments, its redirect targets — and not at text that only *mentions* a file name
+// (a quoted message, a heredoc of markdown, a grep pattern).
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { block, readInput, secretReason, isGuardFile } from './guard-lib.mjs';
+import { block, readInput, secretReason, isGuardFile, isGuardTarget, normalizeToken } from './guard-lib.mjs';
 
 const cmd = readInput()?.tool_input?.command;
 if (typeof cmd !== 'string' || cmd.trim() === '') process.exit(0);
 
-const projectDir = process.env.CLAUDE_PROJECT_DIR || process.cwd();
+const projectDir = path.resolve(process.env.CLAUDE_PROJECT_DIR || process.cwd());
 
-// Rough, quote-unaware split into simple commands, then into words.
-const segments = cmd.split(/\n|;|&&|\|\||\|/).map((s) => s.trim()).filter(Boolean);
-const words = (seg) =>
-  seg
-    .split(/\s+/)
-    .map((w) => w.replace(/^['"(]+|['")]+$/g, ''))
-    .filter(Boolean);
-const stripEnv = (ws) => {
+// ---------------------------------------------------------------------------------------
+// Parsing
+// ---------------------------------------------------------------------------------------
+
+// Removes heredoc bodies from the command and returns them separately.
+function splitHeredocs(text) {
+  const out = [];
+  const bodies = []; // { opener: line that started it, text }
+  const pending = []; // { word, dash, opener }
+  for (const line of text.split('\n')) {
+    if (pending.length) {
+      const cur = pending[0];
+      const end = cur.dash ? line.replace(/^\t+/, '') : line;
+      if (end === cur.word) {
+        bodies.push({ opener: cur.opener, text: cur.body.join('\n') });
+        pending.shift();
+      } else {
+        cur.body.push(line);
+      }
+      continue;
+    }
+    out.push(line);
+    const re = /(?<![<\w])<<(-?)\s*(['"]?)([A-Za-z_][\w.-]*)\2/g;
+    let m;
+    while ((m = re.exec(line))) pending.push({ word: m[3], dash: m[1] === '-', opener: line, body: [] });
+  }
+  for (const p of pending) bodies.push({ opener: p.opener, text: p.body.join('\n') }); // unterminated
+  return { text: out.join('\n'), bodies };
+}
+
+// Pulls the text of $( ... ) and `...` out (outside single quotes) so it is checked too.
+function commandSubstitutions(text) {
+  const found = [];
+  let single = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "'" && !single) { single = true; continue; }
+    if (c === "'" && single) { single = false; continue; }
+    if (single) continue;
+    if (c === '$' && text[i + 1] === '(' && text[i + 2] !== '(') {
+      let depth = 1, j = i + 2;
+      for (; j < text.length && depth; j++) {
+        if (text[j] === '(') depth++;
+        else if (text[j] === ')') depth--;
+      }
+      found.push(text.slice(i + 2, j - 1));
+      i = j - 1;
+    } else if (c === '`') {
+      const j = text.indexOf('`', i + 1);
+      if (j === -1) break;
+      found.push(text.slice(i + 1, j));
+      i = j;
+    }
+  }
+  return found;
+}
+
+// Splits into simple commands. Each segment: { words: [{v, raw, content, single}], redirects: [target], sep }
+//   v       normalized word (quotes/punctuation stripped)
+//   content quoted text containing whitespace — a message or script, never a path
+//   single  the whole word was single-quoted (no $VAR expansion)
+function segmentsOf(text) {
+  const segs = [];
+  let seg = { words: [], redirects: [], sep: '' };
+  let word = null; // { raw, quotedSpace, single, anyUnquoted }
+  let redirectNext = false;
+  let q = ''; // '', "'", '"'
+
+  const newWord = () => ({ raw: '', quotedSpace: false, single: true, anyUnquoted: false, quoted: false });
+  const flush = () => {
+    if (!word) return;
+    const v = normalizeToken(word.raw);
+    const w = { v, raw: word.raw, content: word.quotedSpace, single: word.quoted && word.single && !word.anyUnquoted };
+    if (redirectNext) { if (!/^&?\d*$/.test(word.raw)) seg.redirects.push(v); redirectNext = false; }
+    else seg.words.push(w);
+    word = null;
+  };
+  const endSeg = (sep) => { flush(); if (seg.words.length || seg.redirects.length) segs.push(seg); seg = { words: [], redirects: [], sep }; };
+  const add = (c, quoteKind) => {
+    if (!word) word = newWord();
+    word.raw += c;
+    if (quoteKind) { word.quoted = true; if (quoteKind === '"') word.single = false; if (/\s/.test(c)) word.quotedSpace = true; }
+    else word.anyUnquoted = true;
+  };
+
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === q) { q = ''; continue; }
+      if (q === '"' && c === '\\' && i + 1 < text.length) { add(text[++i], q); continue; }
+      add(c, q);
+      continue;
+    }
+    if (c === "'" || c === '"') { q = c; if (!word) word = newWord(); word.quoted = true; if (c === '"') word.single = false; continue; }
+    if (c === '\\' && i + 1 < text.length) { if (text[i + 1] !== '\n') add(text[i + 1], ''); i++; continue; }
+    if (c === '#' && !word) { while (i < text.length && text[i] !== '\n') i++; i--; continue; }
+    if (c === '\n' || c === ';') { endSeg(c); continue; }
+    if (c === '&' && text[i + 1] === '&') { endSeg('&&'); i++; continue; }
+    if (c === '|' && text[i + 1] === '|') { endSeg('||'); i++; continue; }
+    if (c === '|') { endSeg('|'); continue; }
+    if (c === '&' && text[i + 1] === '>') { flush(); redirectNext = true; i++; if (text[i + 1] === '>') i++; continue; }
+    if (c === '&' && text[i + 1] !== '>') { endSeg('&'); continue; }
+    if (c === '>' || c === '<') {
+      if (word && /^\d+$/.test(word.raw)) word = null; else flush(); // 2> : drop the fd number
+      if (c === '<' && text[i + 1] === '<') { i++; if (text[i + 1] === '<') i++; // heredoc marker / here-string: not a file
+        while (text[i + 1] === ' ') i++; let j = i + 1; while (j < text.length && !/[\s;|&]/.test(text[j])) j++; i = j - 1; continue; }
+      redirectNext = true;
+      if (text[i + 1] === '>' || text[i + 1] === '|') i++;
+      if (text[i + 1] === '&') { i++; } // >&2 : the next word is an fd, dropped by flush()
+      continue;
+    }
+    if (/\s/.test(c)) { flush(); continue; }
+    add(c, '');
+  }
+  endSeg('');
+  return segs;
+}
+
+// Drops leading VAR=value assignments and simple wrappers so the real program comes first.
+function program(words) {
   let i = 0;
-  while (i < ws.length && /^[A-Za-z_]\w*=/.test(ws[i])) i++; // FOO=bar cmd ...
-  return ws.slice(i);
-};
-const flagsOf = (ws) => ws.filter((w) => w.startsWith('-') && w !== '-' && w !== '--');
+  while (i < words.length && /^[A-Za-z_]\w*=/.test(words[i].raw)) i++;
+  while (i < words.length && ['command', 'exec', 'nohup', 'time', 'builtin', 'xargs'].includes(words[i].v)) {
+    i++;
+    while (i < words.length && words[i].v.startsWith('-')) i++;
+  }
+  return words.slice(i);
+}
+
+const isFlag = (w) => w.v.startsWith('-') && w.v !== '-' && w.v !== '--';
 const hasShort = (flags, ch) => flags.some((f) => /^-[^-]/.test(f) && f.includes(ch));
 
 function currentBranch() {
@@ -32,23 +153,60 @@ function currentBranch() {
     return execFileSync('git', ['branch', '--show-current'], {
       cwd: projectDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
-  } catch {
-    return '';
+  } catch { return ''; }
+}
+
+function gitIgnored(absPath) {
+  try {
+    execFileSync('git', ['check-ignore', '-q', absPath], { cwd: projectDir, stdio: 'ignore' });
+    return true;
+  } catch { return false; }
+}
+
+// Regenerable output folders: deleting them never loses work.
+const BUILD_DIRS = new Set([
+  'node_modules', '.next', 'out', 'dist', 'build', 'coverage', 'playwright-report', 'test-results',
+  'blob-report', '.turbo', '.nuxt', '.svelte-kit', '.parcel-cache', 'storybook-static', 'target',
+  '.gradle', '__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache', '.tox', 'htmlcov',
+]);
+
+// ---------------------------------------------------------------------------------------
+// Rules
+// ---------------------------------------------------------------------------------------
+
+const SQL_CLIENTS = new Set(['psql', 'mysql', 'mariadb', 'sqlite3', 'sqlcmd', 'clickhouse-client', 'cockroach']);
+const SEARCH_TOOLS = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack']);
+const TEXT_ONLY = new Set(['echo', 'printf']); // their arguments are text, not paths
+const SECRET_VAR = /\$\{?\w*(SECRET|TOKEN|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|CREDENTIAL)\w*\}?/i;
+
+// File API calls inside inline scripts (python -c, node -e, heredoc bodies).
+const FILE_CALL = /\b(open|readFileSync|readFile|writeFileSync|writeFile|appendFileSync|appendFile|createReadStream|createWriteStream|read_text|read_bytes|write_text|write_bytes|load_dotenv|Path)\s*\(\s*[rfbu]*(['"`])([^'"`\n]+)\2(\s*,\s*(['"])([^'"]*)\5)?/g;
+const WRITE_CALL = /^(writeFileSync|writeFile|appendFileSync|appendFile|createWriteStream|write_text|write_bytes)$/;
+
+function checkScriptText(text) {
+  for (const m of text.matchAll(FILE_CALL)) {
+    const [, fn, , file, , , mode] = m;
+    const reason = secretReason(file);
+    if (reason) block(`script opens secret material: ${reason}`);
+    const writes = WRITE_CALL.test(fn) || (fn === 'open' && /[wax+]/.test(mode || ''));
+    if (writes && isGuardFile(file)) block(`script writes to the guard layer ("${file}").`);
   }
 }
 
-for (const seg of segments) {
-  const ws = stripEnv(words(seg));
-  if (ws.length === 0) continue;
-  const [bin, ...args] = ws;
-  const flags = flagsOf(args);
+function checkSegment(seg, next, heredocBodies, depth) {
+  const ws = program(seg.words);
+  if (ws.length === 0 && seg.redirects.length === 0) return;
+  const bin = ws[0]?.v ?? '';
+  const args = ws.slice(1);
+  const flags = args.filter(isFlag).map((w) => w.v);
+  const plain = args.filter((w) => !isFlag(w));
 
-  // 1. Push to main/master: explicit ref, --all/--mirror, or a bare push while on main.
-  if (bin === 'git' && args.includes('push')) {
-    const after = args.slice(args.indexOf('push') + 1);
-    const refs = after.filter((w) => !w.startsWith('-')).slice(1); // first non-flag is the remote
-    const toMain = refs.some((r) => /(^|:|\+)(refs\/heads\/)?(main|master)$/.test(r));
-    if (toMain || after.includes('--all') || after.includes('--mirror')) {
+  // 1. Push to main/master.
+  if (bin === 'git' && args.some((w) => w.v === 'push')) {
+    const after = args.slice(args.findIndex((w) => w.v === 'push') + 1);
+    const refs = after.filter((w) => !isFlag(w)).slice(1).map((w) => w.v);
+    if (refs.some((r) => /(^|:|\+)(refs\/heads\/)?(main|master)$/.test(r)) ||
+        after.some((w) => w.v === '--all' || w.v === '--mirror')) {
       block('pushing to main/master. Push a feature branch and open a pull request.');
     }
     if (refs.length === 0 && ['main', 'master'].includes(currentBranch())) {
@@ -56,90 +214,149 @@ for (const seg of segments) {
     }
   }
 
-  // 2. rm: recursive + force in any flag order, or recursive on a dangerous target.
+  // 2. Recursive delete: allowed only for regenerable or git-ignored folders inside the
+  //    project, with or without -f (the risk is in the target, not the flag).
   if (bin === 'rm') {
     const recursive = hasShort(flags, 'r') || hasShort(flags, 'R') || flags.includes('--recursive');
-    const force = hasShort(flags, 'f') || flags.includes('--force');
-    if (recursive && force) block(`recursive force delete (\`${seg}\`).`);
     if (recursive) {
-      const targets = args.filter((w) => !w.startsWith('-'));
-      const outside = targets.some((t) => {
-        if (['/', '~', '~/', '$HOME', '..', '../', '*', '.', './'].includes(t)) return true;
-        if (t.startsWith('~') || t.startsWith('$HOME')) return true;
-        return path.isAbsolute(t) && !path.resolve(t).startsWith(path.resolve(projectDir) + path.sep);
-      });
-      if (outside) block(`recursive delete of a path outside the project (\`${seg}\`).`);
+      for (const w of plain) {
+        const t = w.v;
+        if (/[*?]/.test(t) || t.startsWith('~') || t.startsWith('$')) block(`recursive delete of "${t}" (wildcard or home path).`);
+        const abs = path.resolve(projectDir, t);
+        if (abs === projectDir || !abs.startsWith(projectDir + path.sep)) {
+          block(`recursive delete outside the project or of the project itself ("${t}").`);
+        }
+        if (!BUILD_DIRS.has(path.basename(abs)) && !gitIgnored(abs)) {
+          block(`recursive delete of "${t}", which is not a build folder and not git-ignored, so it may hold work that is not committed.`);
+        }
+      }
     }
   }
 
-  // 3. Secret files, whatever the command (cat, grep, cp, base64, node -e ...).
-  //    Lines that only touch .gitignore are fine (echo ".env" >> .gitignore).
-  if (!seg.includes('.gitignore')) {
-    for (const w of ws) {
-      const reason = secretReason(w);
-      if (reason) block(`command touches secret material: ${reason}`);
+  // 3. Secret files in path positions: program arguments and redirect targets.
+  //    Skipped: text of echo/printf, quoted messages/scripts, and the pattern of a search tool.
+  const pathWords = [];
+  if (!TEXT_ONLY.has(bin)) {
+    let patternSeen = !SEARCH_TOOLS.has(bin) && !(bin === 'git' && args[0]?.v === 'grep');
+    const list = bin === 'git' && args[0]?.v === 'grep' ? args.slice(1) : args;
+    for (let i = 0; i < list.length; i++) {
+      const w = list[i];
+      if (w.content) continue;
+      if (!patternSeen && (w.v === '-e' || w.v === '--regexp' || w.v === '-f')) { i++; patternSeen = true; continue; }
+      if (isFlag(w)) {
+        const eq = w.v.indexOf('='); // --env-file=.env
+        if (eq > 0) pathWords.push(w.v.slice(eq + 1));
+        continue;
+      }
+      if (!patternSeen) { patternSeen = true; continue; }
+      pathWords.push(w.v);
     }
+    if (ws[0] && !ws[0].content) pathWords.push(ws[0].v);
+  }
+  for (const p of [...pathWords, ...seg.redirects]) {
+    const reason = secretReason(p);
+    if (reason) block(`command touches secret material: ${reason}`);
+  }
+  // Inline scripts: python -c "...", node -e "...". A shell's -c / eval text is a command.
+  const SHELLS = ['sh', 'bash', 'zsh', 'dash', 'eval'];
+  for (const w of args) {
+    if (SHELLS.includes(bin) && !isFlag(w)) analyze(w.raw, 1);
+    else checkScriptText(w.raw); // only matches real file-API calls such as open('...')
   }
 
-  // 4. Dumping environment variables or printing a secret-looking variable.
-  if (bin === 'printenv' || (bin === 'env' && args.every((a) => a.startsWith('-'))) ||
-      (bin === 'export' && (args.length === 0 || args.includes('-p'))) || (bin === 'set' && args.length === 0)) {
+  // 4. Dumping the environment or printing a secret-looking variable.
+  if (bin === 'printenv' ||
+      (bin === 'env' && args.every((w) => isFlag(w) || /^[A-Za-z_]\w*=/.test(w.raw))) ||
+      (bin === 'export' && (args.length === 0 || flags.includes('-p'))) ||
+      (bin === 'declare' && (hasShort(flags, 'x') || hasShort(flags, 'p')) && plain.length === 0) ||
+      (bin === 'set' && args.length === 0) ||
+      [...pathWords, ...plain.map((w) => w.v)].some((p) => /^\/proc\/(self|\d+)\/environ$/.test(p))) {
     block('dumping environment variables can print secrets.');
   }
-  if (['echo', 'printf'].includes(bin) &&
-      /\$\{?\w*(SECRET|TOKEN|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|CREDENTIAL)\w*\}?/i.test(seg)) {
+  if (TEXT_ONLY.has(bin) && args.some((w) => !w.single && SECRET_VAR.test(w.raw))) {
     block('printing a secret-looking environment variable.');
   }
 
   // 5. git commands that throw away uncommitted work.
   if (bin === 'git') {
-    const sub = args.find((w) => !w.startsWith('-'));
-    if (sub === 'clean' && (hasShort(flags, 'f') || flags.includes('--force'))) {
-      block('`git clean -f` deletes untracked files.');
-    }
+    const sub = args.find((w) => !isFlag(w))?.v;
+    if (sub === 'clean' && (hasShort(flags, 'f') || flags.includes('--force'))) block('`git clean -f` deletes untracked files.');
     if ((sub === 'checkout' || sub === 'restore') && !flags.includes('--staged') &&
-        args.some((w) => w === '.' || w === './' || w === ':/')) {
+        plain.some((w) => ['.', './', ':/'].includes(w.v))) {
       block(`\`git ${sub} .\` discards uncommitted changes.`);
     }
-    if (sub === 'stash' && (args.includes('drop') || args.includes('clear'))) {
-      block('`git stash drop/clear` deletes stashed work.');
-    }
+    if (sub === 'stash' && plain.some((w) => w.v === 'drop' || w.v === 'clear')) block('`git stash drop/clear` deletes stashed work.');
   }
 
-  // 6. Docker commands that destroy volumes (database data lives there).
+  // 6. Docker commands that destroy volumes.
   if (bin === 'docker' || bin === 'docker-compose') {
-    if (args[0] === 'volume' && ['rm', 'prune'].includes(args[1])) block('deleting Docker volumes destroys data.');
-    if (args.includes('down') && (hasShort(flags, 'v') || flags.includes('--volumes'))) {
-      block('`compose down -v` deletes the volumes and their data.');
-    }
-    if (args.includes('prune') && flags.includes('--volumes')) block('pruning with --volumes destroys data.');
+    const a = plain.map((w) => w.v);
+    if (a[0] === 'volume' && ['rm', 'prune'].includes(a[1])) block('deleting Docker volumes destroys data.');
+    if (a.includes('down') && (hasShort(flags, 'v') || flags.includes('--volumes'))) block('`compose down -v` deletes the volumes and their data.');
+    if (a.includes('prune') && flags.includes('--volumes')) block('pruning with --volumes destroys data.');
   }
 
-  // 8. Antigravity CLI must keep its own approvals: the ho-ag hooks cannot see what agy does.
-  if (bin === 'agy' && args.some((a) => a.startsWith('--dangerously-skip-permissions'))) {
-    block('`agy --dangerously-skip-permissions` lets Antigravity run any command unchecked. Pre-approve specific actions in ~/.gemini/antigravity-cli/settings.json instead.');
+  // 7. Database reset tools of this stack.
+  const line = ws.map((w) => w.v).join(' ');
+  if (/\bprisma\s+migrate\s+reset\b|\bprisma\s+db\s+push\b.*--force-reset|\bdrizzle-kit\s+drop\b|\balembic\s+downgrade\s+base\b|\bflyway:clean\b|\bflyway\s+clean\b/.test(line)) {
+    block(`database reset (\`${line}\`) wipes data.`);
   }
 
-  // 7. Database reset / drop tools used in this stack.
-  if (/\bprisma\s+migrate\s+reset\b|\bprisma\s+db\s+push\b.*--force-reset|\bdrizzle-kit\s+drop\b|\balembic\s+downgrade\s+base\b|\bflyway:clean\b|\bflyway\s+clean\b/.test(seg)) {
-    block(`database reset (\`${seg}\`) wipes data.`);
+  // 8. Destructive SQL — only when a SQL client is actually run.
+  if (ws.some((w) => SQL_CLIENTS.has(w.v))) {
+    const sql = [ws.map((w) => w.raw).join(' '), ...heredocBodies].join('\n');
+    if (/\b(DROP\s+(TABLE|DATABASE|SCHEMA)|TRUNCATE\s+(TABLE\s+)?\w)/i.test(sql)) block('destructive SQL (DROP/TRUNCATE).');
+    if (/\bDELETE\s+FROM\s+[\w."]+\s*(;|$)/im.test(sql)) block('SQL DELETE without a WHERE clause.');
   }
+
+  // 9. Download piped straight into a shell.
+  if ((bin === 'curl' || bin === 'wget') && next && next.sep === '|') {
+    const nb = program(next.words)[0]?.v;
+    const real = nb === 'sudo' ? program(next.words)[1]?.v : nb;
+    if (['sh', 'bash', 'zsh', 'dash'].includes(real)) block('piping a download straight into a shell.');
+  }
+
+  // 10. Antigravity must keep its own approvals.
+  if (bin === 'agy' && args.some((w) => w.v.startsWith('--dangerously-skip-permissions'))) {
+    block('`agy --dangerously-skip-permissions` lets Antigravity run any command unchecked. Grant the specific permissions it needs instead.');
+  }
+
+  // 11. Changing the guard layer through the shell. Reading it (cat, jq, head) is fine.
+  if (seg.redirects.some(isGuardFile)) block('redirecting output into the guard layer (.claude/hooks, .claude/settings*.json).');
+  const pathArgs = plain.filter((w) => !w.content).map((w) => w.v);
+  const touches = pathArgs.some(isGuardFile);
+  const WRITE_BINS = ['rm', 'rmdir', 'unlink', 'chmod', 'chown', 'truncate', 'tee', 'shred'];
+  if (touches && WRITE_BINS.includes(bin)) block(`\`${bin}\` on the guard layer.`);
+  if (touches && (bin === 'sed' || bin === 'perl') && (hasShort(flags, 'i') || flags.some((f) => f.startsWith('--in-place')))) {
+    block(`in-place edit of the guard layer with ${bin}.`);
+  }
+  if (['cp', 'mv', 'ln', 'install', 'rsync'].includes(bin) && pathArgs.length && isGuardTarget(pathArgs[pathArgs.length - 1])) {
+    block(`\`${bin}\` into the guard layer.`);
+  }
+  if (bin === 'mv' && touches) block('moving a guard-layer file.');
+  if (bin === 'git' && ['checkout', 'restore', 'rm', 'mv'].includes(plain[0]?.v) && touches) block('git command that changes the guard layer.');
+  if (bin === 'dd' && args.some((w) => w.v.startsWith('of=') && isGuardFile(w.v.slice(3)))) block('dd into the guard layer.');
 }
 
-// Whole-command checks (patterns may span a pipe).
-if (/\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?(ba|z)?sh\b/.test(cmd)) {
-  block('piping a download straight into a shell.');
-}
-if (/\b(DROP\s+(TABLE|DATABASE|SCHEMA)|TRUNCATE\s+(TABLE\s+)?\w)/i.test(cmd)) {
-  block('destructive SQL (DROP/TRUNCATE).');
-}
-if (/\bDELETE\s+FROM\s+[\w."]+\s*(;|"|'|$)/im.test(cmd)) {
-  block('SQL DELETE without a WHERE clause.');
-}
-// 9. Changing the guard layer through the shell (reading it is fine).
-if (cmd.split(/\s+/).some(isGuardFile) &&
-    /(>|\btee\b|\bsed\s+-i|\bperl\s+-i|\bmv\b|\bcp\b|\brm\b|\bchmod\b|\bln\b|\btruncate\b|writeFile|\bopen\()/.test(cmd)) {
-  block('changing the guard layer (.claude/hooks, .claude/settings*.json) through the shell.');
+// ---------------------------------------------------------------------------------------
+// Run
+// ---------------------------------------------------------------------------------------
+
+function analyze(text, depth = 0) {
+  if (depth > 5) return;
+  const { text: withoutBodies, bodies } = splitHeredocs(text);
+  for (const b of bodies) {
+    // A heredoc fed to a shell is a script of commands; anything else is data or code text.
+    if (/(^|[\s|;&(])(sudo\s+)?(ba|z|da)?sh(\s+-s)?\s*<</.test(b.opener)) analyze(b.text, depth + 1);
+    else checkScriptText(b.text);
+  }
+  const segs = segmentsOf(withoutBodies);
+  for (let i = 0; i < segs.length; i++) {
+    const own = bodies.filter((b) => segs[i].words.some((w) => w.raw && b.opener.includes(w.raw))).map((b) => b.text);
+    checkSegment(segs[i], segs[i + 1], own, depth);
+  }
+  for (const sub of commandSubstitutions(withoutBodies)) analyze(sub, depth + 1);
 }
 
+analyze(cmd);
 process.exit(0);

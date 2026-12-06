@@ -1,6 +1,6 @@
 // Shared helpers for the ho-ag tests (node:test, no dependencies).
 import { spawnSync, execFileSync } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,14 +12,22 @@ export const HOOKS = path.join(SRC, 'hooks');
 export const tmp = (prefix = 'ho-ag-') => mkdtempSync(path.join(tmpdir(), prefix));
 
 // A throwaway git repo. `commit: false` leaves the branch unborn (no commits yet).
-export function gitRepo({ branch = 'feat/x', commit = true } = {}) {
+// `files` are written and committed first, e.g. { '.gitignore': 'docs/tasks/\n', 'src/a.ts': '' }.
+export function gitRepo({ branch = 'feat/x', commit = true, files = {} } = {}) {
   const dir = tmp('ho-ag-repo-');
   const git = (...args) =>
     execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.com', ...args], {
       cwd: dir, stdio: 'ignore',
     });
   git('init', '-q', '-b', 'main');
-  if (commit) git('commit', '-q', '--allow-empty', '-m', 'init');
+  for (const [rel, content] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    writeFileSync(path.join(dir, rel), content);
+  }
+  if (commit) {
+    if (Object.keys(files).length) git('add', '-A');
+    git('commit', '-q', '--allow-empty', '-m', 'init');
+  }
   if (branch !== 'main') git('checkout', '-q', '-b', branch);
   return dir;
 }

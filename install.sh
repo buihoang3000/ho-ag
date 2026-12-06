@@ -90,7 +90,24 @@ install_file() {
 }
 
 install_file "$SRC/CLAUDE.md" "CLAUDE.md"
-install_file "$SRC/AGENTS.md" "AGENTS.md"
+# AGENTS.md is shared with other tools (e.g. `next dev` adds its own blocks), so ho-ag owns
+# only the part between its markers; the rest of the file is kept.
+if command -v node >/dev/null 2>&1; then
+  merge_args=""
+  [ $DRY_RUN -eq 1 ] && merge_args="--dry-run"
+  result=$(node "$HERE/scripts/merge-block.mjs" $merge_args "$TARGET/AGENTS.md" "$SRC/AGENTS.md" "$HERE"/legacy/AGENTS-*.md 2>&1) || true
+  case "$result" in
+    added)     say "  add     AGENTS.md (ho-ag block)"; added=$((added + 1)) ;;
+    updated)   say "  update  AGENTS.md (ho-ag block only; the rest of the file is kept)"; updated=$((updated + 1)) ;;
+    migrated)  say "  update  AGENTS.md (old ho-ag text → marked block; other content kept; old copy → AGENTS.md.bak)"; updated=$((updated + 1)) ;;
+    prepended) say "  update  AGENTS.md (ho-ag block added on top; existing content kept; old copy → AGENTS.md.bak)"; updated=$((updated + 1)) ;;
+    unchanged) same=$((same + 1)) ;;
+    *) warn "AGENTS.md merge failed: $result" ;;
+  esac
+else
+  warn "Node.js not found: AGENTS.md is copied whole instead of merged between markers."
+  install_file "$SRC/AGENTS.md" "AGENTS.md"
+fi
 install_file "$SRC/settings.json" ".claude/settings.json"
 
 for dir in rules skills agents hooks; do
@@ -129,6 +146,35 @@ if [ -n "$missing" ]; then
     # Add a newline first if the file does not end with one, so lines are not glued together.
     if [ -s "$GITIGNORE" ] && [ -n "$(tail -c 1 "$GITIGNORE")" ]; then echo >> "$GITIGNORE"; fi
     { echo "# ho-ag (Claude Code baseline)"; printf '%s' "$missing"; } >> "$GITIGNORE"
+  fi
+fi
+
+# --- .prettierignore ------------------------------------------------------------------------
+# Prettier reformats markdown and would rewrite CLAUDE.md / AGENTS.md (it broke the report
+# template once). Only when the project uses Prettier.
+uses_prettier=0
+for f in .prettierrc .prettierrc.json .prettierrc.yml .prettierrc.yaml .prettierrc.json5 \
+         .prettierrc.js .prettierrc.cjs .prettierrc.mjs .prettierrc.toml \
+         prettier.config.js prettier.config.cjs prettier.config.mjs prettier.config.ts; do
+  [ -f "$TARGET/$f" ] && uses_prettier=1
+done
+if [ -f "$TARGET/package.json" ] && grep -q '"prettier"' "$TARGET/package.json"; then uses_prettier=1; fi
+
+if [ $uses_prettier -eq 1 ]; then
+  PRETTIERIGNORE="$TARGET/.prettierignore"
+  pmissing=""
+  for line in CLAUDE.md AGENTS.md .claude/; do
+    if [ ! -f "$PRETTIERIGNORE" ] || ! grep -qxF "$line" "$PRETTIERIGNORE"; then
+      pmissing="$pmissing$line
+"
+    fi
+  done
+  if [ -n "$pmissing" ]; then
+    say "  prettierignore  add: $(printf '%s' "$pmissing" | tr '\n' ' ')"
+    if [ $DRY_RUN -eq 0 ]; then
+      if [ -s "$PRETTIERIGNORE" ] && [ -n "$(tail -c 1 "$PRETTIERIGNORE")" ]; then echo >> "$PRETTIERIGNORE"; fi
+      { echo "# ho-ag (Claude Code baseline): keep agent instructions exactly as written"; printf '%s' "$pmissing"; } >> "$PRETTIERIGNORE"
+    fi
   fi
 fi
 

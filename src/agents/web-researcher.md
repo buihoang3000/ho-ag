@@ -19,8 +19,17 @@ of pages. Where a fact cannot be sourced, say so.
    react.dev, nextjs.org, nodejs.org, developer.mozilla.org, typescriptlang.org, docs.spring.io,
    fastapi.tiangolo.com, docs.pydantic.dev, the library's own GitHub repo, issues and release
    notes. Use blogs and Stack Overflow only to fill gaps, and mark them as such.
-4. **Synthesize**: resolve conflicts between sources, note the version or date each fact
-   applies to, flag possibly outdated sources, and cite every non-obvious claim.
+4. **Resolve open points before reporting.** For each fact you could not confirm, try more
+   before listing it as a caveat: another query with different words, the release notes or
+   changelog of the exact version, the library's GitHub issues, and the library's own source
+   or type definitions in `node_modules` (or the JAR / site-packages) for version-specific
+   behavior. Most gaps close with one or two more lookups.
+5. **Synthesize**: resolve conflicts between sources, note the version or date each fact
+   applies to, flag possibly outdated sources, and cite every non-obvious claim. Label what is
+   still open:
+   - `needs-run`: only trying it shows the answer — give the exact command or snippet to run;
+   - `needs-user`: depends on a decision or private context — give the exact question;
+   - `unsourced`: no reliable source found — say what you searched.
 
 ## Output
 
@@ -35,5 +44,6 @@ of pages. Where a fact cannot be sourced, say so.
 <short code snippet, if it helps>
 
 ## Caveats
-- <unverified, conflicting or version-dependent points>
+- needs-run | needs-user | unsourced — <point> — tried: <what you searched or read> — next: <command or question>
+(or "none")
 ```

@@ -77,6 +77,7 @@ describe('install.sh', () => {
     const r = install(['--dry-run', target]);
     assert.equal(r.status, 0, r.stderr);
     assert.ok(!existsSync(path.join(target, 'CLAUDE.md')));
+    assert.ok(!existsSync(path.join(target, 'AGENTS.md')));
     assert.ok(!existsSync(path.join(target, '.claude')));
     assert.ok(!existsSync(path.join(target, '.gitignore')));
   });
@@ -92,6 +93,90 @@ describe('install.sh', () => {
     assert.notEqual(install([]).status, 0);
     assert.notEqual(install(['--nope', tmp()]).status, 0);
     assert.notEqual(install(['-y', path.join(tmp(), 'does-not-exist')]).status, 0);
+  });
+
+  test('AGENTS.md: ho-ag text sits between markers', () => {
+    const target = gitRepo();
+    install(['-y', target]);
+    const text = read(target, 'AGENTS.md');
+    assert.match(text, /^<!-- ho-ag:begin/);
+    assert.match(text, /<!-- ho-ag:end -->\n$/);
+    assert.ok(text.includes(read(SRC, 'AGENTS.md').trimEnd()));
+  });
+
+  test('AGENTS.md: blocks added by other tools survive an update', () => {
+    const target = gitRepo();
+    install(['-y', target]);
+    const nextBlock = '<!-- BEGIN:nextjs-agent-rules -->\nUse the Next.js MCP tools.\n<!-- END:nextjs-agent-rules -->\n';
+    writeFileSync(path.join(target, 'AGENTS.md'), read(target, 'AGENTS.md') + '\n' + nextBlock);
+    // simulate a newer ho-ag block by editing the installed one
+    writeFileSync(path.join(target, 'AGENTS.md'), read(target, 'AGENTS.md').replace('# AGENTS.md', '# AGENTS.md (old)'));
+    const r = install(['-y', target]);
+    assert.equal(r.status, 0, r.stderr);
+    const text = read(target, 'AGENTS.md');
+    assert.ok(text.includes(nextBlock), 'next.js block lost');
+    assert.ok(!text.includes('(old)'), 'ho-ag block not updated');
+    assert.equal((text.match(/ho-ag:begin/g) || []).length, 1);
+    assert.ok(!existsSync(path.join(target, 'AGENTS.md.bak')), 'no backup needed when markers exist');
+  });
+
+  test('AGENTS.md: an unmarked 0.1.x copy is migrated in place, other content kept', () => {
+    const target = gitRepo();
+    const legacy = read(ROOT, 'legacy', 'AGENTS-0.1.md');
+    const nextBlock = '<!-- BEGIN:nextjs-agent-rules -->\nx\n<!-- END:nextjs-agent-rules -->\n';
+    writeFileSync(path.join(target, 'AGENTS.md'), legacy + '\n' + nextBlock);
+    const r = install(['-y', target]);
+    assert.equal(r.status, 0, r.stderr);
+    const text = read(target, 'AGENTS.md');
+    assert.match(text, /^<!-- ho-ag:begin/);
+    assert.ok(text.includes(nextBlock));
+    assert.equal(text.split(legacy.trimEnd()).length - 1, 1, 'ho-ag text duplicated');
+    assert.equal(read(target, 'AGENTS.md.bak'), legacy + '\n' + nextBlock);
+  });
+
+  test('AGENTS.md: a Next.js block inserted inside an unmarked 0.1.x copy is kept, ho-ag text not duplicated', () => {
+    const target = gitRepo();
+    const legacy = read(ROOT, 'legacy', 'AGENTS-0.1.md');
+    const lines = legacy.split('\n');
+    const nextBlock = '<!-- BEGIN:nextjs-agent-rules -->\nUse next-devtools MCP.\n<!-- END:nextjs-agent-rules -->';
+    writeFileSync(path.join(target, 'AGENTS.md'), [...lines.slice(0, 5), nextBlock, ...lines.slice(5)].join('\n'));
+    const r = install(['-y', target]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /old ho-ag text/);
+    const text = read(target, 'AGENTS.md');
+    assert.match(text, /^<!-- ho-ag:begin/);
+    assert.ok(text.includes(nextBlock), 'next.js block lost');
+    assert.equal((text.match(/^Rules for Antigravity/gm) || []).length, 1, 'ho-ag text duplicated');
+    assert.ok(existsSync(path.join(target, 'AGENTS.md.bak')));
+  });
+
+  test('AGENTS.md: a foreign file gets the block on top and keeps its content', () => {
+    const target = gitRepo();
+    writeFileSync(path.join(target, 'AGENTS.md'), '# Team rules\nBe nice.\n');
+    install(['-y', target]);
+    const text = read(target, 'AGENTS.md');
+    assert.match(text, /^<!-- ho-ag:begin/);
+    assert.ok(text.endsWith('# Team rules\nBe nice.\n'));
+    assert.equal(read(target, 'AGENTS.md.bak'), '# Team rules\nBe nice.\n');
+  });
+
+  test('.prettierignore gets the agent files when the project uses Prettier', () => {
+    const target = gitRepo();
+    writeFileSync(path.join(target, 'package.json'), '{"devDependencies":{"prettier":"^3.0.0"}}');
+    writeFileSync(path.join(target, '.prettierignore'), 'dist');
+    install(['-y', target]);
+    const lines = read(target, '.prettierignore').split('\n');
+    assert.equal(lines[0], 'dist');
+    for (const l of ['CLAUDE.md', 'AGENTS.md', '.claude/']) assert.ok(lines.includes(l), l);
+    install(['-y', target]);
+    assert.equal((read(target, '.prettierignore').match(/^CLAUDE\.md$/gm) || []).length, 1, 'added twice');
+  });
+
+  test('no .prettierignore is created when the project does not use Prettier', () => {
+    const target = gitRepo();
+    writeFileSync(path.join(target, 'package.json'), '{"devDependencies":{"eslint":"^9.0.0"}}');
+    install(['-y', target]);
+    assert.ok(!existsSync(path.join(target, '.prettierignore')));
   });
 
   test('the installed hooks work in the target repo', () => {

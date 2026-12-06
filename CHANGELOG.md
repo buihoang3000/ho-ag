@@ -3,6 +3,54 @@
 Versions follow SemVer: patch = fix in existing behavior, minor = new skill/agent/rule,
 major = change that needs action in installed repos.
 
+## 0.2.0 — 2026-12-06
+
+Lessons from the first real project that used ho-ag.
+
+### Guard hooks
+- `bash-guard` now parses the command like a shell (quotes, escapes, heredocs, `$(...)`,
+  redirects). Rules look at the program, its path arguments and redirect targets, not at text
+  that only mentions a file name. Fixes false blocks on: `cat .claude/settings.json 2>/dev/null`,
+  heredocs of markdown that mention `` `.env.example`: ``, Python scripts that edit `.md` files
+  mentioning `.env.local`, `grep -rn API_URL src` (no longer seen as an environment dump).
+- Still blocked, now also through scripts: `open('.env')` in `python -c` or heredocs,
+  `readFileSync('.env')` in `node -e`, `--env-file=.env`, `$(cat .env)`, `cat < .env`,
+  `bash -c "…"` and heredocs fed to a shell, writes to the guard layer from scripts, `cp`/`tee`
+  into `.claude/`.
+- Recursive delete is judged by the target, not the `-f` flag: build output (`node_modules`,
+  `.next`, `playwright-report`, `test-results`, `coverage`, `dist`, …) and git-ignored folders
+  (`docs/tasks/…`) can be deleted; tracked or not-ignored folders are blocked with or without
+  `-f`.
+- Destructive SQL is checked only when a SQL client actually runs.
+
+### /delegate-agy
+- Preflight probes the agy login (a run without login still exits 0).
+- Permissions per run with `--settings` and a sample allowlist, instead of editing the global
+  settings file; the global file is only changed by the user.
+- A run counts only with `status: SUCCESS`, empty `denied_actions`, no soft-denied notice and a
+  non-empty diff.
+- The task prompt requires foreground commands; `PATH` points at the `.nvmrc` Node version.
+- Says what Claude may do in review: revert out-of-scope files, edit the spec on the user's
+  decision.
+
+### Other skills and agents
+- `/verify`: clean-clone run of the CI steps when scripts, lockfile, CI or build config change;
+  exit codes read without pipes (zsh); `next typegen` before `tsc --noEmit`.
+- `/commit`: checks git identity first; how to stage part of a file or a lockfile.
+- `/brainstorm`: `## Decisions` section; status rule — `implemented` only after ACs that need
+  CI/GitHub are checked there (`Pending:` line until then).
+- `/code-review`: runtime claims need evidence from logs, never from the reviewer's own shell.
+- `test-writer`: typechecks and lints its test files.
+- `web-researcher`: resolves open points before reporting; labels the rest
+  `needs-run` / `needs-user` / `unsourced`.
+- `CLAUDE.md`: `/commit` and `/delegate-agy` are started by the user only; exit-code rule.
+
+### Installer
+- `AGENTS.md` content lives between `ho-ag:begin` / `ho-ag:end` markers; other tools' blocks
+  are kept. An unmarked 0.1.x copy is migrated, even when another tool inserted its
+  `<!-- BEGIN:… -->` block in the middle of it.
+- Adds `CLAUDE.md`, `AGENTS.md`, `.claude/` to `.prettierignore` when the project uses Prettier.
+
 ## 0.1.1 — 2026-12-06
 
 ### Fixed

@@ -32,7 +32,8 @@ Implement, then Verify.
 - Plan: before a large change, state a short plan with `## Plan`, `## Assumptions`,
   `## Not requested — needs your OK`. Nothing the user did not ask for is done without OK.
 - Verify: run `/verify` (or a real check: tests, build, linter) and report the command and its
-  result. Never claim more than you verified.
+  result. Never claim more than you verified. Read exit codes as `<cmd> > log 2>&1; echo
+  "exit=$?"`, never through a pipe (the user's shell is zsh, where `PIPESTATUS` is empty).
 - Review: for non-trivial changes, run `/code-review` so a fresh context checks the diff; fix
   the blockers, list the rest in the report.
 
@@ -65,6 +66,9 @@ and let them run it.
 
 - Never commit to `main`/`master`; branch as `feat/…`, `fix/…`, `chore/…`.
 - Commit only when asked, with `/commit` (Conventional Commits in English: `feat:`, `fix:`, …).
+- `/commit` and `/delegate-agy` start only when the user types them; you cannot call them. When
+  a flow ends in a commit or a hand-off, end with "run `/commit`" (or `/delegate-agy`); never
+  promise to do that step yourself.
 - Commit messages and PR descriptions carry no AI attribution (no `Co-Authored-By`, no tool name).
 - Check `git status` before editing; never overwrite the user's uncommitted changes.
 

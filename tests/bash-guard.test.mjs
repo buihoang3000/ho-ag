@@ -2,7 +2,10 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { runHook, bash, gitRepo } from './helpers.mjs';
 
-const repo = gitRepo(); // on feat/x, so a bare `git push` is allowed
+// On feat/x (so a bare `git push` is allowed), with tracked source and an ignored scratch folder.
+const repo = gitRepo({
+  files: { '.gitignore': 'docs/tasks/\n', 'src/app.ts': 'x\n', 'docs/specs/a.md': 'x\n' },
+});
 
 // [command, expected] — 'block' = exit 2, 'allow' = exit 0
 const groups = {
@@ -15,14 +18,27 @@ const groups = {
     ['git push', 'allow'],
   ],
   'recursive delete': [
-    ['rm -rf node_modules', 'block'],
-    ['rm -fr dist', 'block'],
-    ['rm -R -f build', 'block'],
-    ['rm --recursive --force build', 'block'],
+    // build output and git-ignored scratch: fine with or without -f
+    ['rm -rf node_modules', 'allow'],
+    ['rm -rf playwright-report test-results', 'allow'],
+    ['rm -rf .next coverage', 'allow'],
+    ['rm -R -f build', 'allow'],
+    ['rm --recursive --force dist', 'allow'],
+    ['rm -r dist', 'allow'],
+    ['rm -r docs/tasks/cart', 'allow'],
+    ['rm -rf docs/tasks/cart', 'allow'],
+    // tracked or not-ignored folders: blocked with or without -f (same risk)
+    ['rm -rf src', 'block'],
+    ['rm -r src', 'block'],
+    ['rm -r docs/specs', 'block'],
+    ['rm -rf node_modules/../src', 'block'],
+    ['rm -rf .', 'block'],
+    ['rm -rf *', 'block'],
     ['rm -r ~/Documents', 'block'],
     ['rm -r /etc', 'block'],
     ['rm -r ..', 'block'],
-    ['rm -r dist', 'allow'],
+    ['rm -rf $HOME/x', 'block'],
+    // single files
     ['rm old.log', 'allow'],
   ],
   'secret files': [
@@ -110,6 +126,45 @@ for (const [name, cases] of Object.entries(groups)) {
     }
   });
 }
+
+// Each case is something that really happened while using ho-ag (see CHANGELOG 0.2.0).
+describe('regressions from real use', () => {
+  const cases = [
+    ['cat .claude/settings.json', 'allow'],
+    ['cat .claude/settings.json 2>/dev/null | head -50', 'allow'],
+    ['jq .permissions .claude/settings.json', 'allow'],
+    ["cat > docs/setup.md <<'EOF'\nCopy `.env.example`: then fill in the values.\nNever commit `.env.local`.\nEOF", 'allow'],
+    ["python3 - <<'EOF'\np='README.md'; s=open(p).read()\ns=s.replace('.env.local', '.env.example')\nopen(p,'w').write(s)\nEOF", 'allow'],
+    ['python3 -c "s=open(\'notes.md\').read(); print(\'.env.local\' in s)"', 'allow'],
+    ['grep -rn API_URL src', 'allow'],
+    ['grep -rn "process.env.API_URL\\|NEXT_PUBLIC_API_URL" src', 'allow'],
+    ['rg -n "API_KEY|SECRET_TOKEN" src', 'allow'],
+    ['grep -rn ".env.local" docs', 'allow'],
+    ['git commit -m "docs: explain .env.example and .env.local"', 'allow'],
+    ['rm -rf playwright-report', 'allow'],
+    // the same tools still block real access
+    ['grep KEY .env.local', 'block'],
+    ['rg -n token .env', 'block'],
+    ['python3 -c "print(open(\'.env\').read())"', 'block'],
+    ["python3 - <<'EOF'\nprint(open('.env.production').read())\nEOF", 'block'],
+    ['node -e "console.log(require(\'fs\').readFileSync(\'.env\', \'utf8\'))"', 'block'],
+    ['docker run --env-file=.env app', 'block'],
+    ['echo $(cat .env)', 'block'],
+    ['cat < .env', 'block'],
+    ["python3 - <<'EOF'\nopen('.claude/settings.json','w').write('{}')\nEOF", 'block'],
+    ['cp /tmp/x.mjs .claude/hooks/', 'block'],
+    ['tee .claude/settings.json < /tmp/s', 'block'],
+    ['bash -c "rm -rf src"', 'block'],
+    ["bash <<'EOF'\nrm -rf src\nEOF", 'block'],
+    ['cat /proc/self/environ', 'block'],
+  ];
+  for (const [command, expected] of cases) {
+    test(`${expected}: ${command.replace(/\n/g, '⏎')}`, () => {
+      const { code, stderr } = runHook('bash-guard', bash(command), repo);
+      assert.equal(code, expected === 'block' ? 2 : 0, stderr);
+    });
+  }
+});
 
 describe('bare git push depends on the current branch', () => {
   test('block on main with commits', () => {

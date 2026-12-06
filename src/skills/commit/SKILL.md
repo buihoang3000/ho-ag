@@ -11,13 +11,16 @@ extra code changes.
 
 ## 1. Check the state
 
-1. `git branch --show-current`: on `main`/`master`, stop and propose a branch name
+1. `git config user.name` and `git config user.email` both print a value. If not, stop and
+   ask the user to set their identity (`git config --global user.email "you@example.com"`);
+   do not invent one.
+2. `git branch --show-current`: on `main`/`master`, stop and propose a branch name
    (`feat/…`, `fix/…`, `chore/…`, `refactor/…`, `docs/…`); create it only after the user agrees.
-2. `git status` and `git diff` + `git diff --cached`: read every change.
-3. Stop and tell the user if you see: secret values, `.env` files (templates are fine), debug
+3. `git status` and `git diff` + `git diff --cached`: read every change.
+4. Stop and tell the user if you see: secret values, `.env` files (templates are fine), debug
    leftovers (`console.log`, `debugger`, `print(`, `System.out.println`), commented-out code,
    or large generated/binary files that should be in `.gitignore`.
-4. If code changed since the last green `/verify` in this session, ask whether to run
+5. If code changed since the last green `/verify` in this session, ask whether to run
    `/verify` first or commit as is.
 
 ## 2. Group the changes
@@ -25,6 +28,22 @@ extra code changes.
 One commit = one concern. If the changes cover several concerns (a feature plus an unrelated
 fix, a refactor plus a behavior change), propose the split as a short list of
 `<type>: <message>` → files, and wait for the user's OK. A single concern: go straight on.
+
+**One file, two concerns.** `git add -p` is interactive and cannot be used here. Stage an
+in-between version of the file instead:
+
+```bash
+# /tmp/part1 = the file with only the first concern's changes
+blob=$(git hash-object -w /tmp/part1)
+git update-index --cacheinfo 100644,"$blob",path/to/file
+git commit -m "<first message>"      # the working-tree file still has both changes
+git add path/to/file                  # second commit gets the rest
+```
+
+For a lockfile that mixes two dependency changes, build the in-between lockfile in a fresh
+clone: apply only the first `package.json` change there, run `npm install --package-lock-only`
+(or the pnpm/yarn equivalent), and stage that file with the commands above. If that is not
+practical, ask the user whether to commit both dependency changes together.
 
 ## 3. Write the message
 

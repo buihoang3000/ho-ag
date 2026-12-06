@@ -44,6 +44,8 @@ Status: draft | approved | implemented
 ## Data model
 ## API
 ## Edge cases
+## Decisions
+- D1 (YYYY-MM-DD): <what was decided> — options: <A> / <B> — why: <reason>
 ## Acceptance criteria
 - AC1: Given <state>, when <action>, then <expected result>
 - AC2: ...
@@ -56,7 +58,13 @@ Status: draft | approved | implemented
 
 Skip a section that does not apply and say why in one line. Every acceptance criterion has a
 stable ID (AC1, AC2, …) and must be checkable by a test or a clear manual step. `## Files` is
-how reviews link code back to this spec: keep it accurate.
+how reviews link code back to this spec: keep it accurate. Record every choice made during
+the questions (and later changes) under `## Decisions`, so the reason survives.
+
+Status moves `draft` → `approved` (the user agreed to the spec) → `implemented` (every AC
+verified where it actually runs). An AC that needs an outside system (CI, GitHub, a deploy) is
+checked there before the spec becomes `implemented`; until then add a line
+`Pending: AC<n> — check on <system>` under the status.
 
 ## 4. Hand off
 

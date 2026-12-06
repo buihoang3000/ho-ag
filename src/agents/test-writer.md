@@ -41,6 +41,9 @@ You write tests that prove the change does what the spec says. You edit **test f
 5. **Run** the new tests, then the whole suite of the touched package, with the project's own
    command. A new test must fail without the change when that is cheap to check
    (e.g. a regression test for a bug).
+6. **Typecheck and lint the test files** with the project's commands (`tsc --noEmit` or the
+   `typecheck` script, ESLint). Test files must pass the same rules as source: no implicit
+   `any`, typed mocks and fixtures. Tests that run but do not typecheck are not done.
 
 ## Output
 
@@ -50,7 +53,8 @@ You write tests that prove the change does what the spec says. You edit **test f
 ## Criteria coverage
 - <criterion> → <test name>
 ## Run
-- `<command>`: <N passed, M failed>
+- `<test command>`: <N passed, M failed>
+- `<typecheck command>`: <passed | errors>
 ## Bugs found
 - <expected vs actual, file:line> (or "none")
 ## Not covered

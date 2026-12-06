@@ -27,7 +27,36 @@ tests → build → e2e. `next build` counts: it catches server/client component
 that `tsc` misses. Run e2e under a time limit (`timeout 600 <cmd>`) so a hanging browser cannot
 stall the session.
 
-## 3. On failure
+- **Exit codes**: send output to a file and read `$?` right after
+  (`<cmd> > /tmp/verify-lint.log 2>&1; echo "exit=$?"`), then read the log. Never take the exit
+  code through a pipe: the user's shell may be zsh, where `${PIPESTATUS[0]}` is empty, and
+  `<cmd> | tail` reports the exit code of `tail`.
+- **Next.js route types**: when typecheck is plain `tsc --noEmit` (not `next build`), run
+  `npx next typegen` first if the project's Next.js has that command (15.5+). It writes the
+  route types (`LayoutProps`, `PageProps`, typed routes); without it `tsc` checks against stale
+  or missing `.next/types` and can pass locally while CI fails.
+
+## 3. Clean run for changes that affect CI
+
+Local caches hide errors (a leftover `.next/`, `tsconfig.tsbuildinfo`, `node_modules` from an
+older lockfile). When the diff touches any of: `package.json` (scripts or dependencies), a
+lockfile, CI config (`.github/workflows/`), build or tool config (`next.config.*`,
+`tsconfig*.json`, ESLint/Prettier/Vitest/Playwright config), or files under `scripts/`, also run
+the CI steps **in a fresh clone that carries the current changes**:
+
+```bash
+CLEAN="$(mktemp -d)/repo"
+git clone -q . "$CLEAN"
+git diff HEAD --binary > "$CLEAN.patch"
+[ -s "$CLEAN.patch" ] && git -C "$CLEAN" apply "$CLEAN.patch"
+git ls-files --others --exclude-standard -z | tar --null -T - -cf - | tar -xf - -C "$CLEAN"
+```
+
+Then, inside `$CLEAN`, run the CI workflow's steps in its order: its install command
+(`npm ci`, `pnpm install --frozen-lockfile`, …), then each check. Use the Node version CI uses
+(`.nvmrc` or the workflow's `node-version`). Report these results as "clean run".
+
+## 4. On failure
 
 - Caused by the current change and within scope: fix it, then re-run that layer and every
   layer after it.
@@ -37,7 +66,7 @@ stall the session.
 - Environment problem (no browser, no database, port in use): report the layer as
   `Not run` with the error and the command to run it elsewhere. Do not retry in a loop.
 
-## 4. Report
+## 5. Report
 
 ```md
 ## Verified

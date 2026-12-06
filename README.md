@@ -18,6 +18,8 @@ them). `install.sh` copies them into a target repo as `CLAUDE.md` + `.claude/`.
 | `src/skills/`   | `.claude/skills/`        | Slash-command workflows (`/verify`, ...)        |
 | `src/agents/`   | `.claude/agents/`        | Subagents for delegated work                    |
 | `tests/`        | —                        | Tests for the hooks and installer               |
+| `scripts/`      | —                        | Installer helpers (not installed)               |
+| `legacy/`       | —                        | Old installed texts, so upgrades can find them  |
 
 ## Install into a repo
 
@@ -32,8 +34,13 @@ What it does:
 - Copies `src/` to `CLAUDE.md`, `AGENTS.md` (for Antigravity) and `.claude/` in the target.
 - A file that already exists and differs is saved as `<file>.bak` first; identical files are
   skipped, so re-running after you change ho-ag is safe. Your own files in `.claude/` stay.
+- `AGENTS.md` is shared with other tools (`next dev` can add its own blocks), so ho-ag only
+  owns the text between `<!-- ho-ag:begin -->` and `<!-- ho-ag:end -->`; everything else in the
+  file is kept on every install.
 - Adds to `.gitignore`: `docs/tasks/`, `CLAUDE.local.md`, `.claude/settings.local.json` and
   the `.bak` files.
+- If the project uses Prettier, adds `CLAUDE.md`, `AGENTS.md` and `.claude/` to
+  `.prettierignore` so formatting never rewrites the agent instructions.
 - Writes the installed version to `.claude/ho-ag-version`.
 
 Then commit `CLAUDE.md`, `AGENTS.md` and `.claude/` so every machine gets the same rules.
