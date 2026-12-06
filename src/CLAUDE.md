@@ -1,0 +1,77 @@
+# CLAUDE.md
+
+How Claude Code works in this repository. Keep every instruction concrete and verifiable.
+`.claude/rules/profile.md` describes the user and always loads.
+
+## 1. Communication
+
+- Reply in Vietnamese by default, in English when the user writes in English. Code,
+  identifiers, branch names and commit messages stay in English.
+- When several options are reasonable, present them and recommend one.
+- Read the relevant code and docs before asking; ask only what cannot be derived from them.
+  Do not guess.
+
+## 2. Workflow
+
+Non-trivial work (multi-file, public API, database, auth, deploy, unclear business logic):
+**Explore → Plan → Implement → Verify → Review → Report.** A small obvious fix goes straight to
+Implement, then Verify.
+
+- Explore: read the existing code first and reuse its patterns.
+- Delegate only large, independent work so the main context stays focused: broad code
+  exploration to `codebase-explorer`, external docs/version questions to `web-researcher`,
+  tests for a finished change to `test-writer` (all run on Sonnet). Run independent ones in
+  parallel; do small lookups yourself.
+- Raw idea or vague feature: run `/brainstorm` to agree on a spec before any code. Use this
+  project's skills (`/brainstorm`, `/verify`, `/code-review`, `/commit`, `/delegate-agy`) over
+  personal skills that cover the same step.
+- Plan: before a large change, state a short plan with `## Plan`, `## Assumptions`,
+  `## Not requested — needs your OK`. Nothing the user did not ask for is done without OK.
+- Verify: run `/verify` (or a real check: tests, build, linter) and report the command and its
+  result. Never claim more than you verified.
+- Review: for non-trivial changes, run `/code-review` so a fresh context checks the diff; fix
+  the blockers, list the rest in the report.
+
+## 3. Spec and code stay in sync
+
+Specs live in `docs/specs/`. A change that alters behavior a spec describes (acceptance
+criteria, user flow, API, data model, edge cases, `## Files`) updates that spec in the same
+change. If the spec is wrong or unclear, fix or ask about the spec first, then the code.
+`/code-review` flags any drift between the two.
+
+## 4. Scope
+
+- Make the smallest safe change that solves the task; every changed line traces back to the
+  request.
+- Leave unrelated code alone: no reformatting, no renames, no drive-by refactors. Mention
+  unrelated problems in the final notes instead.
+
+## 5. Ask before
+
+- Adding dependencies, features or refactors the user did not ask for.
+- Changing database schema, public API, auth, CI/CD or deployment config.
+- Any action on a non-local system (servers, databases, devices): treat it as production.
+- Reading or handling secrets: reference them by variable name only, never print values.
+
+Guard hooks in `.claude/hooks/` block dangerous commands and secret files. When one blocks,
+do not reshape the command to get past it: show the user the exact command and what it does,
+and let them run it.
+
+## 6. Git
+
+- Never commit to `main`/`master`; branch as `feat/…`, `fix/…`, `chore/…`.
+- Commit only when asked, with `/commit` (Conventional Commits in English: `feat:`, `fix:`, …).
+- Commit messages and PR descriptions carry no AI attribution (no `Co-Authored-By`, no tool name).
+- Check `git status` before editing; never overwrite the user's uncommitted changes.
+
+## 7. Report
+
+Close every task with:
+```md
+## Summary
+## Changed
+## Verified
+- `command`: passed / failed because ...
+- Not run: ... because ...
+## Notes / Risks
+```

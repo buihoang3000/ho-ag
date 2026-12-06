@@ -1,0 +1,105 @@
+// Checks that the sources fit together: settings parse, hooks exist, skills and agents
+// have valid frontmatter, and CLAUDE.md only names skills and agents that exist.
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import path from 'node:path';
+import { SRC } from './helpers.mjs';
+
+const read = (...p) => readFileSync(path.join(...p), 'utf8');
+const frontmatter = (text) => {
+  const m = text.match(/^---\n([\s\S]*?)\n---\n/);
+  if (!m) return null;
+  return Object.fromEntries(
+    m[1].split('\n').filter((l) => /^\w[\w-]*:/.test(l)).map((l) => {
+      const i = l.indexOf(':');
+      return [l.slice(0, i).trim(), l.slice(i + 1).trim()];
+    }),
+  );
+};
+const skills = readdirSync(path.join(SRC, 'skills')).filter((d) => existsSync(path.join(SRC, 'skills', d, 'SKILL.md')));
+const agents = readdirSync(path.join(SRC, 'agents')).filter((f) => f.endsWith('.md'));
+
+describe('settings.json', () => {
+  const settings = JSON.parse(read(SRC, 'settings.json'));
+
+  test('has deny, ask and allow lists', () => {
+    for (const k of ['deny', 'ask', 'allow']) assert.ok(Array.isArray(settings.permissions[k]), k);
+  });
+  test('no rule appears in two lists', () => {
+    const seen = new Map();
+    for (const k of ['deny', 'ask', 'allow']) {
+      for (const rule of settings.permissions[k]) {
+        assert.ok(!seen.has(rule), `"${rule}" is in both ${seen.get(rule)} and ${k}`);
+        seen.set(rule, k);
+      }
+    }
+  });
+  test('attribution is switched off', () => {
+    assert.deepEqual(settings.attribution, { commit: '', pr: '' });
+  });
+  test('every hook command points to a hook file that exists', () => {
+    const commands = settings.hooks.PreToolUse.flatMap((h) => h.hooks.map((x) => x.command));
+    assert.ok(commands.length >= 2);
+    for (const c of commands) {
+      const m = c.match(/\.claude\/hooks\/([\w.-]+\.mjs)/);
+      assert.ok(m, `no hook path in: ${c}`);
+      assert.ok(existsSync(path.join(SRC, 'hooks', m[1])), `missing src/hooks/${m[1]}`);
+      assert.match(c, /exit 2/, 'hook command must block when node is missing');
+    }
+  });
+});
+
+describe('skills', () => {
+  for (const dir of skills) {
+    test(`${dir}: frontmatter name matches the folder and has a description`, () => {
+      const fm = frontmatter(read(SRC, 'skills', dir, 'SKILL.md'));
+      assert.ok(fm, 'missing frontmatter');
+      assert.equal(fm.name, dir);
+      assert.ok(fm.description && fm.description.length > 40, 'description too short');
+    });
+  }
+  test('/commit and /delegate-agy can only be started by the user', () => {
+    for (const s of ['commit', 'delegate-agy']) {
+      assert.equal(frontmatter(read(SRC, 'skills', s, 'SKILL.md'))['disable-model-invocation'], 'true', s);
+    }
+  });
+  test('/code-review runs on Opus in a fresh context', () => {
+    const fm = frontmatter(read(SRC, 'skills', 'code-review', 'SKILL.md'));
+    assert.equal(fm.model, 'opus');
+    assert.equal(fm.context, 'fork');
+  });
+});
+
+describe('agents', () => {
+  for (const f of agents) {
+    test(`${f}: name, description, tools and a Sonnet/Opus model`, () => {
+      const fm = frontmatter(read(SRC, 'agents', f));
+      assert.ok(fm, 'missing frontmatter');
+      assert.equal(fm.name, f.replace(/\.md$/, ''));
+      assert.ok(fm.description && fm.tools);
+      assert.match(fm.model, /^(sonnet|opus)$/);
+    });
+  }
+  test('codebase-explorer is read-only', () => {
+    const fm = frontmatter(read(SRC, 'agents', 'codebase-explorer.md'));
+    assert.doesNotMatch(fm.tools, /\b(Write|Edit|Bash)\b/);
+  });
+});
+
+describe('CLAUDE.md', () => {
+  const claude = read(SRC, 'CLAUDE.md');
+  test('every /skill it names exists', () => {
+    for (const [, name] of claude.matchAll(/`\/([a-z][\w-]*)`/g)) {
+      assert.ok(skills.includes(name), `CLAUDE.md names /${name}, but src/skills/${name} does not exist`);
+    }
+  });
+  test('every agent it names exists', () => {
+    for (const name of ['codebase-explorer', 'web-researcher', 'test-writer']) {
+      if (claude.includes(name)) assert.ok(agents.includes(`${name}.md`), name);
+    }
+  });
+  test('the profile rule it points to exists', () => {
+    assert.ok(existsSync(path.join(SRC, 'rules', 'profile.md')));
+  });
+});

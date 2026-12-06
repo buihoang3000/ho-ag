@@ -1,0 +1,67 @@
+# ho-ag
+
+My own Claude Code baseline: the instructions, rules, skills, subagents and guard hooks that
+Claude Code (and Antigravity, through `AGENTS.md`) loads when it works in my projects.
+
+## Layout
+
+Sources live under `src/` (no `.claude` in the path, so the guard hooks never block editing
+them). `install.sh` copies them into a target repo as `CLAUDE.md` + `.claude/`.
+
+| Path            | Becomes in a target repo | What it is                                      |
+|-----------------|--------------------------|-------------------------------------------------|
+| `src/CLAUDE.md` | `CLAUDE.md`              | Working agreement, loaded every session         |
+| `src/AGENTS.md` | `AGENTS.md`              | Same rules for Antigravity / other agents       |
+| `src/rules/`    | `.claude/rules/`         | Extra rules (profile always; others on demand)  |
+| `src/settings.json` | `.claude/settings.json` | Permissions (allow / ask / deny) + hook wiring |
+| `src/hooks/`    | `.claude/hooks/`         | Node.js scripts that block dangerous actions    |
+| `src/skills/`   | `.claude/skills/`        | Slash-command workflows (`/verify`, ...)        |
+| `src/agents/`   | `.claude/agents/`        | Subagents for delegated work                    |
+| `tests/`        | —                        | Tests for the hooks and installer               |
+
+## Install into a repo
+
+```bash
+cd ~/Documents/ho-ag
+./install.sh --dry-run ~/code/my-app   # preview
+./install.sh ~/code/my-app             # install (asks to confirm; -y skips the question)
+```
+
+What it does:
+
+- Copies `src/` to `CLAUDE.md`, `AGENTS.md` (for Antigravity) and `.claude/` in the target.
+- A file that already exists and differs is saved as `<file>.bak` first; identical files are
+  skipped, so re-running after you change ho-ag is safe. Your own files in `.claude/` stay.
+- Adds to `.gitignore`: `docs/tasks/`, `CLAUDE.local.md`, `.claude/settings.local.json` and
+  the `.bak` files.
+- Writes the installed version to `.claude/ho-ag-version`.
+
+Then commit `CLAUDE.md`, `AGENTS.md` and `.claude/` so every machine gets the same rules.
+Requires Node.js (the guard hooks run on it). Bump `VERSION` when you change `src/`.
+
+## Tests
+
+```bash
+npm test        # = node --test 'tests/*.test.mjs', no dependencies to install
+```
+
+| File | Checks |
+|------|--------|
+| `tests/bash-guard.test.mjs` | Every bash-guard rule, with a blocked and an allowed example each |
+| `tests/file-guard.test.mjs` | Secret files, dotenv templates, guard-layer write protection |
+| `tests/install.test.mjs` | Fresh install, re-run, `.bak` backups, `.gitignore`, `--dry-run`, refusals |
+| `tests/structure.test.mjs` | settings.json, skill/agent frontmatter, names used in CLAUDE.md exist |
+
+Run them after every change to `src/` or `install.sh`.
+
+## Roadmap
+
+- [x] 1. Skeleton + core `CLAUDE.md`
+- [x] 2. `rules/profile.md` — who I am, how to explain things to me
+- [x] 3. `settings.json` — permission baseline
+- [x] 4. Guard hooks — `bash-guard.mjs`, `file-guard.mjs` (Node.js)
+- [x] 5. Skills — `/brainstorm`, `/verify`, `/code-review`, `/commit`, `/delegate-agy`
+- [x] 6. Subagents — `codebase-explorer`, `web-researcher`, `test-writer`
+- [x] 7. `install.sh` — install into another repo (+ `AGENTS.md` so Antigravity follows the same rules, + `docs/tasks/` in `.gitignore`)
+- [x] 8. Tests for hooks and installer (`npm test`)
+- [x] 9. Stand-alone: no references to the original reference project
