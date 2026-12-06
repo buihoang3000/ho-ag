@@ -37,7 +37,7 @@ What it does:
 - Writes the installed version to `.claude/ho-ag-version`.
 
 Then commit `CLAUDE.md`, `AGENTS.md` and `.claude/` so every machine gets the same rules.
-Requires Node.js (the guard hooks run on it). Bump `VERSION` when you change `src/`.
+Requires Node.js (the guard hooks run on it). Bump `VERSION` and add a `CHANGELOG.md` entry when you change `src/`.
 
 ## Tests
 

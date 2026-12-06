@@ -24,8 +24,18 @@ the caller unless asked.
    | Spring Boot     | `@RestController` → `@Service` → `@Repository` / JPA entity → migration |
    | FastAPI         | `APIRouter` → dependency (`Depends`) → service → SQLAlchemy model       |
 
-4. **Report**: anchor every claim to `path:line`; quote only the lines that matter. Where the
-   code does not make something clear, say so instead of guessing.
+4. **Resolve open questions before reporting.** For each thing you are unsure about, keep
+   digging in the repo before you list it as unknown: follow the import to its definition,
+   read the config that decides it (`next.config.*`, `tsconfig.json` paths, `application.yml`,
+   env var defaults in code), check the lockfile for the real installed version, and find the
+   tests or callers that show how it is used. Most "unclear" points are answered by one or two
+   more reads.
+5. **Report**: anchor every claim to `path:line`; quote only the lines that matter. List as
+   unknown only what the repo truly cannot answer, and say which kind it is:
+   - `needs-run`: only running something shows it (runtime value, test result, build output,
+     resolved dependency tree). Give the exact command, so the caller can run it.
+   - `needs-user`: only a person knows it (business intent, secret values, production config,
+     an external system). Give the exact question to ask.
 
 ## Output
 
@@ -43,5 +53,10 @@ the caller unless asked.
 - <who uses it, from where> — `path:line`
 
 ## Notes
-- <conventions seen, gotchas, unknowns>
+- <conventions seen, gotchas>
+
+## Unknowns
+- needs-run — <question> — tried: <what you read> — run: `<command>`
+- needs-user — <question> — tried: <what you read> — ask: "<question for the user>"
+(or "none")
 ```

@@ -22,6 +22,10 @@ Implement, then Verify.
   exploration to `codebase-explorer`, external docs/version questions to `web-researcher`,
   tests for a finished change to `test-writer` (all run on Sonnet). Run independent ones in
   parallel; do small lookups yourself.
+- Unverified points are your to-do, not the user's. Before you report, check each one
+  yourself: read the file, run the command a subagent suggested, run the test. Report as
+  unverified only what you cannot check locally (needs a person, a secret, production or an
+  external system), each with the reason and the exact question or command that would settle it.
 - Raw idea or vague feature: run `/brainstorm` to agree on a spec before any code. Use this
   project's skills (`/brainstorm`, `/verify`, `/code-review`, `/commit`, `/delegate-agy`) over
   personal skills that cover the same step.
