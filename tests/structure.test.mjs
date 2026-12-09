@@ -38,6 +38,22 @@ describe('settings.json', () => {
   test('attribution is switched off', () => {
     assert.deepEqual(settings.attribution, { commit: '', pr: '' });
   });
+  test('the Stop hook runs verify-gate and fails open without node', () => {
+    const c = settings.hooks.Stop[0].hooks[0].command;
+    assert.match(c, /verify-gate\.mjs/);
+    assert.match(c, /\|\| exit 0/);
+    assert.ok(existsSync(path.join(SRC, 'hooks', 'verify-gate.mjs')));
+  });
+  test('the gate config and check scripts cannot be edited by the agent', () => {
+    for (const r of ['Edit(.claude/verify-commands)', 'Edit(.claude/scripts/**)']) {
+      assert.ok(settings.permissions.deny.includes(r), r);
+    }
+  });
+  test('verify-commands.example only points to scripts that exist', () => {
+    for (const [, name] of read(SRC, 'verify-commands.example').matchAll(/\.claude\/scripts\/([\w.-]+)/g)) {
+      assert.ok(existsSync(path.join(SRC, 'scripts', name)), name);
+    }
+  });
   test('every hook command points to a hook file that exists', () => {
     const commands = settings.hooks.PreToolUse.flatMap((h) => h.hooks.map((x) => x.command));
     assert.ok(commands.length >= 2);

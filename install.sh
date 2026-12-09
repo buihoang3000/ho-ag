@@ -109,8 +109,9 @@ else
   install_file "$SRC/AGENTS.md" "AGENTS.md"
 fi
 install_file "$SRC/settings.json" ".claude/settings.json"
+install_file "$SRC/verify-commands.example" ".claude/verify-commands.example"
 
-for dir in rules skills agents hooks; do
+for dir in rules skills agents hooks scripts; do
   [ -d "$SRC/$dir" ] || continue
   # -print0 / read -d '' keeps file names with spaces intact.
   while IFS= read -r -d '' f; do
@@ -128,7 +129,7 @@ if command -v node >/dev/null 2>&1 && [ -f "$HERE/legacy/obsolete.json" ]; then
 fi
 
 if [ $DRY_RUN -eq 0 ] && [ -d "$TARGET/.claude/hooks" ]; then
-  chmod +x "$TARGET"/.claude/hooks/*.mjs 2>/dev/null || true
+  chmod +x "$TARGET"/.claude/hooks/*.mjs "$TARGET"/.claude/scripts/*.mjs 2>/dev/null || true
 fi
 
 # --- .gitignore ------------------------------------------------------------------------------
@@ -199,4 +200,8 @@ if [ $DRY_RUN -eq 0 ]; then
   [ $updated -gt 0 ] && say "  - Merge anything you still need from the .bak files, then delete them."
   say "  - Commit CLAUDE.md, AGENTS.md and .claude/ so every machine gets the same rules."
   say "  - Inside Claude Code, run /permissions and /hooks to confirm they loaded."
+  if [ ! -f "$TARGET/.claude/verify-commands" ]; then
+    say "  - Optional: turn on the verify-gate (Claude cannot finish while checks fail):"
+    say "      cp .claude/verify-commands.example .claude/verify-commands   # then uncomment the checks"
+  fi
 fi

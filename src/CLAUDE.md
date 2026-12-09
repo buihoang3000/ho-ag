@@ -38,21 +38,40 @@ Implement, then Verify.
 - Review: for non-trivial changes, run `/code-review` so a fresh context checks the diff; fix
   the blockers, list the rest in the report.
 
-## 3. Spec and code stay in sync
+## 3. Testing by change type
+
+How to write a test is in `.claude/rules/testing.md`. When and what to test:
+
+- **Business logic and bug fixes: test first (TDD).** Write the test from the acceptance
+  criterion or the bug report, run it and **see it fail for the expected reason**, then write
+  the code until it passes. A test you never saw fail proves nothing.
+- **Bug fix**: reproduce → find the root cause (not the symptom) → write the failing
+  regression test → smallest fix → search the codebase for the same pattern and fix or list
+  every other place → run the broader checks. Report: root cause, other places, fix, test.
+- **New feature**: tests for every acceptance criterion: happy path, edge values, invalid
+  input, empty/error states, permission, and the responsive widths for UI.
+- **Refactor**: no behavior change. Run the same checks before and after; the results must
+  match. Do not change tests in the same step, unless they test internals that moved.
+- **Coverage**: at least 80% of added or changed lines
+  (`node .claude/scripts/diff-coverage.mjs`). Never lower a project's coverage threshold.
+- Never delete, skip or weaken a test to get green; fix the code or report the problem.
+- Docs-only changes, or a project with no test setup, are the only exceptions; say so.
+
+## 4. Spec and code stay in sync
 
 Specs live in `docs/specs/`. A change that alters behavior a spec describes (acceptance
 criteria, user flow, API, data model, edge cases, `## Files`) updates that spec in the same
 change. If the spec is wrong or unclear, fix or ask about the spec first, then the code.
 `/code-review` flags any drift between the two.
 
-## 4. Scope
+## 5. Scope
 
 - Make the smallest safe change that solves the task; every changed line traces back to the
   request.
 - Leave unrelated code alone: no reformatting, no renames, no drive-by refactors. Mention
   unrelated problems in the final notes instead.
 
-## 5. Ask before
+## 6. Ask before
 
 - Adding dependencies, features or refactors the user did not ask for.
 - Changing database schema, public API, auth, CI/CD or deployment config.
@@ -61,9 +80,11 @@ change. If the spec is wrong or unclear, fix or ask about the spec first, then t
 
 Guard hooks in `.claude/hooks/` block dangerous commands and secret files. When one blocks,
 do not reshape the command to get past it: show the user the exact command and what it does,
-and let them run it.
+and let them run it. When the project has `.claude/verify-commands`, the verify-gate keeps you
+from finishing while those checks fail: fix the cause. You may not create or edit that file or
+`.claude/scripts/`; the user turns the gate on and chooses its commands.
 
-## 6. Git
+## 7. Git
 
 - Never commit to `main`/`master`; branch as `feat/…`, `fix/…`, `chore/…`.
 - Commit only when asked, with `/commit` (Conventional Commits in English: `feat:`, `fix:`, …).
@@ -72,7 +93,7 @@ and let them run it.
 - Commit messages and PR descriptions carry no AI attribution (no `Co-Authored-By`, no tool name).
 - Check `git status` before editing; never overwrite the user's uncommitted changes.
 
-## 7. Report
+## 8. Report
 
 Close every task with:
 ```md

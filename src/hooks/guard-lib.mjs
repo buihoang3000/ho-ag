@@ -56,13 +56,14 @@ export function secretReason(rawPath) {
   return null;
 }
 
-// The guard layer itself: the agent must not be able to switch it off.
+// The guard layer itself: the agent must not be able to switch it off. That includes the
+// verify-gate's command list and the scripts the checks run (e.g. diff coverage).
 export function isGuardFile(rawPath) {
-  return /(^|\/)\.claude\/(hooks\/|settings(\.local)?\.json$)/.test(normalizeToken(rawPath));
+  return /(^|\/)\.claude\/(hooks\/|scripts\/|settings(\.local)?\.json$|verify-commands$)/.test(normalizeToken(rawPath));
 }
 
 // A destination that would put files into the guard layer (cp/mv/ln into .claude/ or .claude/hooks/).
 export function isGuardTarget(rawPath) {
   const p = normalizeToken(rawPath);
-  return isGuardFile(p) || /(^|\/)\.claude(\/hooks)?\/?$/.test(p);
+  return isGuardFile(p) || /(^|\/)\.claude(\/hooks|\/scripts)?\/?$/.test(p);
 }

@@ -18,6 +18,8 @@ them). `install.sh` copies them into a target repo as `CLAUDE.md` + `.claude/`.
 | `src/hooks/`    | `.claude/hooks/`         | Node.js scripts that block dangerous actions    |
 | `src/skills/`   | `.claude/skills/`        | Slash-command workflows (`/verify`, ...)        |
 | `src/agents/`   | `.claude/agents/`        | Subagents for delegated work                    |
+| `src/scripts/`  | `.claude/scripts/`       | Check scripts Claude runs (diff coverage)       |
+| `src/verify-commands.example` | `.claude/verify-commands.example` | Template to turn on the verify-gate |
 | `tests/`        | —                        | Tests for the hooks and installer               |
 | `scripts/`      | —                        | Installer helpers (not installed)               |
 | `legacy/`       | —                        | Old installed texts, so upgrades can find them  |
@@ -46,6 +48,17 @@ What it does:
 - Writes the installed version to `.claude/ho-ag-version`.
 
 Then commit `CLAUDE.md`, `AGENTS.md` and `.claude/` so every machine gets the same rules.
+
+**Verify-gate (optional, per project).** A Stop hook that keeps Claude from finishing a turn
+that changed code while your checks fail. Turn it on in your terminal (Claude may not):
+
+```bash
+cp .claude/verify-commands.example .claude/verify-commands   # then uncomment the checks
+```
+
+Put only fast local checks there (lint, typecheck, unit tests, `diff-coverage.mjs --min 80`).
+It skips read-only turns, reuses a green result for unchanged code, and gives up after 3
+blocks.
 Requires Node.js (the guard hooks run on it). Bump `VERSION` and add a `CHANGELOG.md` entry when you change `src/`.
 
 ## Tests

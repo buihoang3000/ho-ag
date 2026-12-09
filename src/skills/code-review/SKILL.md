@@ -30,7 +30,13 @@ Bash is for read-only commands (`git diff`, `git log`, `grep`, running tests).
 - Simplicity: unneeded abstraction, config options, dependencies. Could it be half the code?
 - Cross-impact: for every changed exported function, type, component prop, API route or DTO,
   grep its usages; each one is updated or still works.
-- Tests: new behavior is tested; a deleted, skipped or weakened test is a blocker.
+- Tests: new behavior is tested; a deleted, skipped or weakened test is a blocker. Bug fixes
+  have a regression test that fails without the fix. Tests follow `.claude/rules/testing.md`
+  (deterministic, mock at the boundary, assert behavior); a test without a meaningful
+  assertion is a major finding.
+- Coverage: changed lines below 80% (from `diff-coverage.mjs` output in the evidence) is a
+  **major** finding unless the uncovered lines are explained (e.g. defensive branch that
+  cannot be reached in tests). A lowered coverage threshold is a blocker.
 - Security: no secrets in code or logs, input validated at the boundary, no injection
   (SQL, shell, `dangerouslySetInnerHTML`), auth checked on every new endpoint.
 

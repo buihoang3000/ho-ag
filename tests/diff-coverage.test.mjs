@@ -1,0 +1,112 @@
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync, execFileSync } from 'node:child_process';
+import { writeFileSync, mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { SRC, gitRepo } from './helpers.mjs';
+
+const SCRIPT = path.join(SRC, 'scripts', 'diff-coverage.mjs');
+const run = (cwd, ...args) => spawnSync('node', [SCRIPT, ...args], { cwd, encoding: 'utf8' });
+const write = (dir, rel, text) => {
+  mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+  writeFileSync(path.join(dir, rel), text);
+};
+const lines = (n, word = 'x') => Array.from({ length: n }, (_, i) => `${word}${i + 1}`).join('\n') + '\n';
+const lcov = (file, hits) =>
+  `SF:${file}\n${Object.entries(hits).map(([l, h]) => `DA:${l},${h}`).join('\n')}\nend_of_record\n`;
+
+// main has src/a.ts (10 lines) committed; the branch changes lines 3-6 of it.
+function repo() {
+  const dir = gitRepo({ branch: 'main', files: { 'src/a.ts': lines(10) } });
+  execFileSync('git', ['checkout', '-q', '-b', 'feat/x'], { cwd: dir });
+  write(dir, 'src/a.ts', lines(10).replace('x3\nx4\nx5\nx6\n', 'y3\ny4\ny5\ny6\n'));
+  return dir;
+}
+
+describe('diff-coverage', () => {
+  test('passes when changed executable lines reach the minimum', () => {
+    const dir = repo();
+    write(dir, 'coverage/lcov.info', lcov('src/a.ts', { 3: 1, 4: 2, 5: 1, 6: 0, 8: 0 }));
+    const r = run(dir, '--report', 'coverage/lcov.info', '--min', '75');
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /3\/4 changed lines covered = 75\.0%.*PASS/);
+    assert.match(r.stdout, /src\/a\.ts: 6$/m);
+  });
+
+  test('fails below the minimum and lists uncovered lines as ranges', () => {
+    const dir = repo();
+    write(dir, 'coverage/lcov.info', lcov('src/a.ts', { 3: 1, 4: 0, 5: 0, 6: 0 }));
+    const r = run(dir, '--report', 'coverage/lcov.info', '--min', '80');
+    assert.equal(r.status, 1);
+    assert.match(r.stdout, /1\/4 .* 25\.0% \(min 80%\) — FAIL/);
+    assert.match(r.stdout, /src\/a\.ts: 4-6$/m);
+  });
+
+  test('lines the report does not list (comments, types) are not counted', () => {
+    const dir = repo();
+    write(dir, 'coverage/lcov.info', lcov('src/a.ts', { 3: 1, 1: 0, 2: 0 }));
+    const r = run(dir, '--report', 'coverage/lcov.info');
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /1\/1 changed lines covered = 100\.0%/);
+  });
+
+  test('absolute lcov paths are matched to repo files', () => {
+    const dir = repo();
+    write(dir, 'coverage/lcov.info', lcov(path.join(dir, 'src/a.ts'), { 3: 1, 4: 1, 5: 1, 6: 1 }));
+    const r = run(dir, '--report', 'coverage/lcov.info');
+    assert.match(r.stdout, /4\/4 .* 100\.0%/);
+  });
+
+  test('new untracked source files count in full; test files never count', () => {
+    const dir = repo();
+    write(dir, 'src/b.ts', lines(2));
+    write(dir, 'src/b.test.ts', lines(5));
+    write(dir, 'coverage/lcov.info',
+      lcov('src/a.ts', { 3: 1, 4: 1, 5: 1, 6: 1 }) + lcov('src/b.ts', { 1: 0, 2: 0 }) + lcov('src/b.test.ts', { 1: 0 }));
+    const r = run(dir, '--report', 'coverage/lcov.info', '--min', '80');
+    assert.equal(r.status, 1);
+    assert.match(r.stdout, /4\/6 .* 66\.7%/);
+    assert.match(r.stdout, /src\/b\.ts: 1-2$/m);
+    assert.doesNotMatch(r.stdout, /b\.test\.ts/);
+  });
+
+  test('changed files missing from the report are listed as not measured', () => {
+    const dir = repo();
+    write(dir, 'src/c.ts', lines(3));
+    write(dir, 'coverage/lcov.info', lcov('src/a.ts', { 3: 1, 4: 1, 5: 1, 6: 1 }));
+    const r = run(dir, '--report', 'coverage/lcov.info');
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /Not measured[\s\S]*src\/c\.ts/);
+  });
+
+  test('JaCoCo XML is matched by package path', () => {
+    const dir = gitRepo({ branch: 'main', files: { 'src/main/java/com/acme/Cart.java': lines(10) } });
+    execFileSync('git', ['checkout', '-q', '-b', 'feat/x'], { cwd: dir });
+    write(dir, 'src/main/java/com/acme/Cart.java', lines(10).replace('x4\nx5\n', 'y4\ny5\n'));
+    write(dir, 'target/site/jacoco/jacoco.xml',
+      '<?xml version="1.0"?><report name="x"><package name="com/acme"><sourcefile name="Cart.java">' +
+      '<line nr="4" mi="0" ci="3" mb="0" cb="0"/><line nr="5" mi="2" ci="0" mb="0" cb="0"/>' +
+      '</sourcefile></package></report>');
+    const r = run(dir, '--report', 'target/site/jacoco/jacoco.xml', '--min', '80');
+    assert.equal(r.status, 1);
+    assert.match(r.stdout, /1\/2 .* 50\.0%/);
+    assert.match(r.stdout, /Cart\.java: 5$/m);
+  });
+
+  test('no changed executable lines passes', () => {
+    const dir = repo();
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@e', 'commit', '-qam', 'x'], { cwd: dir });
+    execFileSync('git', ['checkout', '-q', 'main'], { cwd: dir });
+    write(dir, 'coverage/lcov.info', lcov('src/a.ts', { 1: 0 }));
+    const r = run(dir, '--report', 'coverage/lcov.info');
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /no changed executable lines/);
+  });
+
+  test('a missing report is a usage error, not a pass', () => {
+    const dir = repo();
+    const r = run(dir, '--report', 'coverage/lcov.info');
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /not found/);
+  });
+});

@@ -1,5 +1,5 @@
 {
-  "$comment": "ho-ag baseline — installed as .claude/settings.json. Precedence: deny > ask > allow. 'Bash(x:*)' is a prefix match. A command no rule names follows defaultMode (prompts). The PreToolUse guard hooks (.claude/hooks/*.mjs, need Node.js) run before these rules and a block wins over any allow; if node is missing the hook command itself blocks (fail closed).",
+  "$comment": "ho-ag baseline — installed as .claude/settings.json. Precedence: deny > ask > allow. 'Bash(x:*)' is a prefix match. A command no rule names follows defaultMode (prompts). The PreToolUse guard hooks (.claude/hooks/*.mjs, need Node.js) run before these rules and a block wins over any allow; if node is missing the hook command itself blocks (fail closed). The Stop hook verify-gate.mjs is dormant until the project creates .claude/verify-commands; unlike the guards it fails open (a Stop gate must never trap a session).",
   "permissions": {
     "defaultMode": "acceptEdits",
     "deny": [
@@ -31,6 +31,8 @@
       "Edit(.claude/settings.json)",
       "Edit(.claude/settings.local.json)",
       "Edit(.claude/hooks/**)",
+      "Edit(.claude/scripts/**)",
+      "Edit(.claude/verify-commands)",
       "Bash(agy*--dangerously-skip-permissions*)"
     ],
     "ask": [
@@ -149,6 +151,17 @@
             "type": "command",
             "timeout": 10,
             "command": "command -v node >/dev/null 2>&1 || { echo 'BLOCKED by ho-ag guard: Node.js is required for the guard hooks.' >&2; exit 2; }; node \"$CLAUDE_PROJECT_DIR/.claude/hooks/file-guard.mjs\""
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 900,
+            "command": "command -v node >/dev/null 2>&1 || exit 0; node \"$CLAUDE_PROJECT_DIR/.claude/hooks/verify-gate.mjs\""
           }
         ]
       }

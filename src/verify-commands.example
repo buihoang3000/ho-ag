@@ -1,0 +1,31 @@
+# .claude/verify-commands.example — template for the verify-gate (Stop hook).
+#
+# The gate is off until this project has a .claude/verify-commands file. To turn it on,
+# copy this file IN YOUR TERMINAL (the agent is not allowed to create or edit it):
+#
+#   cp .claude/verify-commands.example .claude/verify-commands
+#
+# then uncomment the commands this project really defines (package.json scripts, mvnw,
+# pyproject.toml). Every line must exit 0 before Claude can finish a turn that changed code.
+# Lines starting with # are ignored.
+#
+# Only fast, local, deterministic checks belong here. Keep browser e2e on CI / /verify:
+# a slow or flaky command here makes Claude retry for nothing (the gate gives up after 3).
+#
+# --- Node / Next.js (pnpm; use npm run / yarn if that is the project's tool) -------------
+#pnpm lint
+#pnpm typecheck
+#pnpm test
+#
+# Unit tests with coverage + at least 80% of the added/changed lines covered:
+#pnpm vitest run --coverage --coverage.reporter=lcov --coverage.reporter=text-summary
+#node .claude/scripts/diff-coverage.mjs --report coverage/lcov.info --min 80
+#
+# --- Spring Boot ---------------------------------------------------------------------------
+#./mvnw -q verify
+#node .claude/scripts/diff-coverage.mjs --report target/site/jacoco/jacoco.xml --min 80
+#
+# --- FastAPI / Python ----------------------------------------------------------------------
+#ruff check .
+#pytest --cov --cov-report=lcov:coverage.lcov
+#node .claude/scripts/diff-coverage.mjs --report coverage.lcov --min 80

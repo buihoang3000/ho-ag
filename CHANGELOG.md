@@ -3,6 +3,38 @@
 Versions follow SemVer: patch = fix in existing behavior, minor = new skill/agent/rule,
 major = change that needs action in installed repos.
 
+## 0.5.0 — 2026-12-09
+
+### Added
+- **verify-gate** (Stop hook, `hooks/verify-gate.mjs`): Claude cannot finish a turn that
+  changed code while the commands in `.claude/verify-commands` fail. Off until the user creates
+  that file (`cp .claude/verify-commands.example .claude/verify-commands`); the agent may not
+  create or edit it, nor `.claude/scripts/`. Skips read-only turns, reuses a green result for
+  unchanged content, gives up after 3 blocks per session, fails open on its own errors.
+- **Diff coverage** (`scripts/diff-coverage.mjs`): share of added/changed source lines covered
+  by tests, from lcov (Vitest, Jest, c8, coverage.py) or JaCoCo XML; lists uncovered ranges and
+  "not measured" files; `--min 80` fails below 80%.
+- **`rules/testing.md`** (loads in test files and test config): Arrange-Act-Assert, behavior
+  names, deterministic tests, mock at the boundary; Testing Library query order and MSW;
+  Playwright locators, web-first assertions, `storageState`; Spring `@WebMvcTest` and
+  Testcontainers instead of H2; FastAPI `dependency_overrides`; coverage policy; flaky tests;
+  e2e preflight, no-browser fallback, shared-environment data hygiene.
+- **`CLAUDE.md` §3 Testing by change type**: test first (TDD) for business logic and bug fixes —
+  see the test fail before the fix; bug-fix flow with pattern sweep and regression test;
+  feature and refactor rules; changed lines ≥ 80% covered; never lower a coverage threshold.
+
+### Changed
+- `/verify` runs diff coverage (below 80% is a failed layer) and the project's own threshold.
+- `/code-review`: regression test required for bug fixes; assertion-free tests and changed
+  lines below 80% are major findings; a lowered threshold is a blocker.
+- `test-writer` follows `rules/testing.md` and checks diff coverage of its tests.
+- Installer copies `scripts/` and `verify-commands.example`, and shows how to turn the gate on.
+
+### Coverage policy
+- Changed lines: ≥ 80%, enforced by ho-ag (`/verify`, `/code-review`, and the gate if enabled).
+- Whole project: the project's own threshold; 80% when the project is already there, otherwise
+  the current value as a floor that only goes up.
+
 ## 0.4.0 — 2026-12-06
 
 ### Added

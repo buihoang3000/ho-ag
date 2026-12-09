@@ -105,6 +105,11 @@ const groups = {
     ['echo {} > .claude/settings.json', 'block'],
     ['rm .claude/hooks/file-guard.mjs', 'block'],
     ['cat .claude/settings.json', 'allow'],
+    ['cp .claude/verify-commands.example .claude/verify-commands', 'block'],
+    ['echo "pnpm test" > .claude/verify-commands', 'block'],
+    ['sed -i s/80/0/ .claude/scripts/diff-coverage.mjs', 'block'],
+    ['cat .claude/verify-commands', 'allow'],
+    ['node .claude/scripts/diff-coverage.mjs --report coverage/lcov.info --min 80', 'allow'],
   ],
   'everyday commands': [
     ['npm run build && npm test', 'allow'],

@@ -1,0 +1,107 @@
+#!/usr/bin/env node
+// Stop hook: Claude cannot end its turn while the project's verify commands fail.
+//
+// Opt-in per project: it does nothing unless `.claude/verify-commands` exists (one shell
+// command per line, `#` starts a comment; start from `.claude/verify-commands.example`).
+// Put only fast, local, deterministic checks there (lint, typecheck, unit tests, diff
+// coverage) — not browser e2e.
+//
+// Safety, because a Stop gate must never trap a session:
+// - skips read-only turns (no changes in the working tree) and non-git folders;
+// - remembers a green run by the content it checked, so a commit, a question or a second
+//   Stop on the same code does not run everything again;
+// - gives up after 3 blocks in a row in one session and lets Claude stop (and says so);
+// - any error inside the hook itself lets Claude stop (fail open).
+//
+// Contract: Stop-event JSON on stdin; exit 0 = may stop, exit 2 = keep working
+// (stderr is shown to Claude).
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+const MAX_BLOCKS = 3;
+const COMMAND_TIMEOUT_MS = 5 * 60 * 1000;
+const TAIL_LINES = 40;
+
+function allowStop(note) {
+  if (note) process.stderr.write(`verify-gate: ${note}\n`);
+  process.exit(0);
+}
+
+try {
+  main();
+} catch (err) {
+  allowStop(`internal error, not blocking (${err?.message ?? err})`);
+}
+
+function main() {
+  let input = {};
+  try { input = JSON.parse(readFileSync(0, 'utf8') || '{}'); } catch { /* fail open below */ }
+
+  const project = path.resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
+  const cfg = path.join(project, '.claude', 'verify-commands');
+  if (!existsSync(cfg)) allowStop();
+
+  const commands = readFileSync(cfg, 'utf8')
+    .split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+  if (commands.length === 0) allowStop();
+
+  const git = (...args) =>
+    execFileSync('git', args, { cwd: project, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 * 1024 * 1024 });
+  try { git('rev-parse', '--is-inside-work-tree'); } catch { allowStop(); }
+
+  // What would be checked: HEAD + uncommitted changes + untracked (not ignored) files.
+  const status = git('status', '--porcelain');
+  const session = String(input.session_id ?? 'unknown').replace(/[^\w.-]/g, '_').slice(0, 64);
+  const stateDir = path.join(tmpdir(), 'ho-ag-verify-gate');
+  const stateFile = path.join(stateDir, `${session}.json`);
+  const readState = () => { try { return JSON.parse(readFileSync(stateFile, 'utf8')); } catch { return { blocks: 0 }; } };
+  const saveState = (s) => { mkdirSync(stateDir, { recursive: true }); writeFileSync(stateFile, JSON.stringify(s)); };
+
+  if (status.trim() === '') { saveState({ blocks: 0 }); allowStop(); }
+
+  const hash = createHash('sha256');
+  try { hash.update(git('rev-parse', 'HEAD')); } catch { hash.update('no-commits'); }
+  hash.update(commands.join('\n'));
+  hash.update(git('diff', 'HEAD', '--binary'));
+  for (const f of git('ls-files', '--others', '--exclude-standard', '-z').split('\0').filter(Boolean).sort()) {
+    hash.update(`\0${f}\0`);
+    try { hash.update(readFileSync(path.join(project, f))); } catch { /* unreadable: name only */ }
+  }
+  const contentHash = hash.digest('hex');
+
+  const gitDir = path.resolve(project, git('rev-parse', '--git-dir').trim());
+  const passFile = path.join(gitDir, 'ho-ag-verify-gate.pass');
+  if (existsSync(passFile) && readFileSync(passFile, 'utf8').trim() === contentHash) allowStop();
+
+  const state = readState();
+  if (state.blocks >= MAX_BLOCKS) {
+    allowStop(`still failing after ${MAX_BLOCKS} attempts; letting Claude stop. Tell the user which check fails and why.`);
+  }
+
+  const shell = existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh';
+  for (const command of commands) {
+    const r = spawnSync(shell, ['-c', command], {
+      cwd: project, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: COMMAND_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024,
+      env: { ...process.env, CI: process.env.CI ?? '1', FORCE_COLOR: '0' },
+    });
+    if (r.status !== 0) {
+      saveState({ blocks: state.blocks + 1 });
+      const why = r.error?.code === 'ETIMEDOUT' ? `timed out after ${COMMAND_TIMEOUT_MS / 1000}s` : `exit ${r.status ?? r.signal}`;
+      const tail = `${r.stdout ?? ''}${r.stderr ?? ''}`.trimEnd().split('\n').slice(-TAIL_LINES).join('\n');
+      process.stderr.write(
+        `verify-gate: \`${command}\` failed (${why}). Do not finish yet: fix the cause, or if it ` +
+        `cannot pass here, explain why to the user. Never skip, delete or weaken a test to get ` +
+        `past this. Attempt ${state.blocks + 1} of ${MAX_BLOCKS}. Last output:\n${tail}\n`,
+      );
+      process.exit(2);
+    }
+  }
+
+  writeFileSync(passFile, contentHash);
+  saveState({ blocks: 0 });
+  allowStop();
+}

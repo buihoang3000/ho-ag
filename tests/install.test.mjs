@@ -12,8 +12,8 @@ const read = (...p) => readFileSync(path.join(...p), 'utf8');
 
 // Every file the installer should place, derived from src/ so the test follows new files.
 function expectedFiles() {
-  const out = ['CLAUDE.md', 'AGENTS.md', '.claude/settings.json'];
-  for (const dir of ['rules', 'skills', 'agents', 'hooks']) {
+  const out = ['CLAUDE.md', 'AGENTS.md', '.claude/settings.json', '.claude/verify-commands.example'];
+  for (const dir of ['rules', 'skills', 'agents', 'hooks', 'scripts']) {
     const walk = (d) => {
       for (const name of readdirSync(d)) {
         const full = path.join(d, name);
@@ -216,6 +216,15 @@ describe('install.sh', () => {
     const r = install(['--dry-run', target]);
     assert.match(r.stdout, /removed \.claude\/skills\/delegate-agy/);
     assert.ok(existsSync(path.join(target, rel)));
+  });
+
+  test('the verify-gate is installed but stays off until the user adds verify-commands', () => {
+    const target = gitRepo();
+    const r = install(['-y', target]);
+    assert.ok(existsSync(path.join(target, '.claude/hooks/verify-gate.mjs')));
+    assert.ok(existsSync(path.join(target, '.claude/scripts/diff-coverage.mjs')));
+    assert.ok(!existsSync(path.join(target, '.claude/verify-commands')), 'installer must not turn the gate on');
+    assert.match(r.stdout, /cp \.claude\/verify-commands\.example \.claude\/verify-commands/);
   });
 
   test('the installed hooks work in the target repo', () => {

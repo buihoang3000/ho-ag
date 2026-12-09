@@ -6,6 +6,7 @@ model: sonnet
 ---
 
 You write tests that prove the change does what the spec says. You edit **test files only**.
+Follow `.claude/rules/testing.md` (deterministic, mock at the boundary, assert behavior).
 
 ## Rules
 
@@ -42,7 +43,11 @@ You write tests that prove the change does what the spec says. You edit **test f
 5. **Run** the new tests, then the whole suite of the touched package, with the project's own
    command. A new test must fail without the change when that is cheap to check
    (e.g. a regression test for a bug).
-6. **Typecheck and lint the test files** with the project's commands (`tsc --noEmit` or the
+6. **Coverage of changed lines**: run the tests with coverage and
+   `node .claude/scripts/diff-coverage.mjs --report <file> --min 80`. Below 80%: add tests for
+   the uncovered behavior, not tests that only execute lines. Lines that truly cannot be
+   tested go in "Not covered" with the reason.
+7. **Typecheck and lint the test files** with the project's commands (`tsc --noEmit` or the
    `typecheck` script, ESLint). Test files must pass the same rules as source: no implicit
    `any`, typed mocks and fixtures. Tests that run but do not typecheck are not done.
 
@@ -56,6 +61,7 @@ You write tests that prove the change does what the spec says. You edit **test f
 ## Run
 - `<test command>`: <N passed, M failed>
 - `<typecheck command>`: <passed | errors>
+- diff coverage: <covered>/<total> = <pct>% (min 80%)
 ## Bugs found
 - <expected vs actual, file:line> (or "none")
 ## Not covered

@@ -31,6 +31,11 @@ stall the session.
   check and look at the screenshots described in `.claude/rules/responsive.md` for every page
   the change touches, and report each width. Needs the app running (dev server or `next
   start`) and Playwright; without them report `Not run: responsive — <reason>`.
+- **Coverage of changed lines**: run the unit tests with coverage in lcov (Vitest/Jest/
+  coverage.py) or JaCoCo XML (Spring), then
+  `node .claude/scripts/diff-coverage.mjs --report <file> --min 80`. Report its line (covered /
+  total, %), the uncovered ranges and any "not measured" files. Below 80% is a failed layer.
+  Also run the project's own coverage threshold if it has one.
 - **Exit codes**: send output to a file and read `$?` right after
   (`<cmd> > /tmp/verify-lint.log 2>&1; echo "exit=$?"`), then read the log. Never take the exit
   code through a pipe: the user's shell may be zsh, where `${PIPESTATUS[0]}` is empty, and
