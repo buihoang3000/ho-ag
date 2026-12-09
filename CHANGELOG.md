@@ -3,6 +3,22 @@
 Versions follow SemVer: patch = fix in existing behavior, minor = new skill/agent/rule,
 major = change that needs action in installed repos.
 
+## 0.6.0 — 2026-12-09
+
+### Added
+- **`/pr`** (user-invoked only): pushes the feature branch and opens or updates a GitHub PR.
+  Preflight: `gh` installed, `gh auth status` logged in, GitHub remote, feature branch,
+  everything committed, `/verify` green and `/code-review` without blockers/majors on this
+  commit. The PR body follows the ho-ag standard: summary, spec link, AC → test table,
+  verification and diff coverage, review verdict, pending checks. Draft when an AC is
+  pending or a layer was not run. Never merges or force-pushes; no AI attribution.
+- Settings: `gh pr create/edit/ready` ask; `gh --version`, `gh auth status`, `gh repo view`,
+  `gh pr view/list/checks` allowed (read-only).
+
+### Changed
+- `CLAUDE.md`: `/commit` and `/pr` are started by the user only; project skills come before
+  plugins that cover the same step.
+
 ## 0.5.0 — 2026-12-09
 
 ### Added

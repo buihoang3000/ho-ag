@@ -75,8 +75,8 @@ describe('skills', () => {
       assert.ok(fm.description && fm.description.length > 40, 'description too short');
     });
   }
-  test('/commit can only be started by the user', () => {
-    for (const s of ['commit']) {
+  test('/commit and /pr can only be started by the user', () => {
+    for (const s of ['commit', 'pr']) {
       assert.equal(frontmatter(read(SRC, 'skills', s, 'SKILL.md'))['disable-model-invocation'], 'true', s);
     }
   });

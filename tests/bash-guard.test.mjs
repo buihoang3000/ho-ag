@@ -117,6 +117,10 @@ const groups = {
     ['pnpm lint', 'allow'],
     ['./mvnw verify', 'allow'],
     ['pytest -q', 'allow'],
+    ['gh auth status > /tmp/pr-check.log 2>&1; echo "exit=$?"', 'allow'],
+    ["cat > /tmp/pr-body.md <<'EOF'\n## Summary\nAdds coupons. Never commit `.env.local`.\nEOF", 'allow'],
+    ['gh pr create --base main --head "$(git branch --show-current)" --title "feat(cart): coupons" --body-file /tmp/pr-body.md --draft', 'allow'],
+    ['git push -u origin "$(git branch --show-current)"', 'allow'],
   ],
 };
 

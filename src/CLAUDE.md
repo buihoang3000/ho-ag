@@ -27,8 +27,8 @@ Implement, then Verify.
   unverified only what you cannot check locally (needs a person, a secret, production or an
   external system), each with the reason and the exact question or command that would settle it.
 - Raw idea or vague feature: run `/brainstorm` to agree on a spec before any code. Use this
-  project's skills (`/brainstorm`, `/verify`, `/code-review`, `/commit`) over personal skills
-  that cover the same step.
+  project's skills (`/brainstorm`, `/verify`, `/code-review`, `/commit`, `/pr`) over personal
+  skills or plugins that cover the same step.
 - Plan: before a large change, state a short plan with `## Plan`, `## Assumptions`,
   `## Not requested — needs your OK`. Nothing the user did not ask for is done without OK.
 - Verify: run `/verify` (or a real check: tests, build, linter) and report the command and its
@@ -88,8 +88,9 @@ from finishing while those checks fail: fix the cause. You may not create or edi
 
 - Never commit to `main`/`master`; branch as `feat/…`, `fix/…`, `chore/…`.
 - Commit only when asked, with `/commit` (Conventional Commits in English: `feat:`, `fix:`, …).
-- `/commit` starts only when the user types it; you cannot call it. When a flow ends in a
-  commit, end with "run `/commit`"; never promise to commit yourself.
+- `/commit` and `/pr` start only when the user types them; you cannot call them. When a flow
+  ends in a commit or a pull request, end with "run `/commit`" (then "`/pr`"); never promise to
+  commit, push or open a PR yourself.
 - Commit messages and PR descriptions carry no AI attribution (no `Co-Authored-By`, no tool name).
 - Check `git status` before editing; never overwrite the user's uncommitted changes.
 
