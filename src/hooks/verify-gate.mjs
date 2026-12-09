@@ -6,14 +6,21 @@
 // Put only fast, local, deterministic checks there (lint, typecheck, unit tests, diff
 // coverage) — not browser e2e.
 //
-// Safety, because a Stop gate must never trap a session:
-// - skips read-only turns (no changes in the working tree) and non-git folders;
-// - remembers a green run by the content it checked, so a commit, a question or a second
-//   Stop on the same code does not run everything again;
-// - gives up after 3 blocks in a row in one session and lets Claude stop (and says so);
-// - any error inside the hook itself lets Claude stop (fail open).
+// It runs on two events:
+// - UserPromptSubmit: records a fingerprint of the code when the turn starts (prints nothing,
+//   because stdout of this event would be added to Claude's context) and resets the
+//   block counter for the new turn;
+// - Stop: runs the commands only if this turn changed the code.
 //
-// Contract: Stop-event JSON on stdin; exit 0 = may stop, exit 2 = keep working
+// Safety, because a Stop gate must never trap a session:
+// - skips read-only turns: the code is the same as when the turn started (a question while
+//   uncommitted changes exist does not run the checks), or the working tree is clean;
+// - remembers a green run by the content it checked, so a commit or a second Stop on the same
+//   code does not run everything again;
+// - gives up after 3 blocks in one turn and lets Claude stop (and says so);
+// - skips non-git folders; any error inside the hook itself lets Claude stop (fail open).
+//
+// Contract: event JSON on stdin; on Stop, exit 0 = may stop, exit 2 = keep working
 // (stderr is shown to Claude).
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -59,24 +66,23 @@ function main() {
   const stateFile = path.join(stateDir, `${session}.json`);
   const readState = () => { try { return JSON.parse(readFileSync(stateFile, 'utf8')); } catch { return { blocks: 0 }; } };
   const saveState = (s) => { mkdirSync(stateDir, { recursive: true }); writeFileSync(stateFile, JSON.stringify(s)); };
+  const event = input.hook_event_name ?? 'Stop';
 
-  if (status.trim() === '') { saveState({ blocks: 0 }); allowStop(); }
+  const contentHash = fingerprint(git, project, commands);
 
-  const hash = createHash('sha256');
-  try { hash.update(git('rev-parse', 'HEAD')); } catch { hash.update('no-commits'); }
-  hash.update(commands.join('\n'));
-  hash.update(git('diff', 'HEAD', '--binary'));
-  for (const f of git('ls-files', '--others', '--exclude-standard', '-z').split('\0').filter(Boolean).sort()) {
-    hash.update(`\0${f}\0`);
-    try { hash.update(readFileSync(path.join(project, f))); } catch { /* unreadable: name only */ }
+  if (event === 'UserPromptSubmit') {
+    saveState({ blocks: 0, turnStart: contentHash });
+    process.exit(0); // silent: stdout here would become part of Claude's context
   }
-  const contentHash = hash.digest('hex');
+
+  if (status.trim() === '') { saveState({ ...readState(), blocks: 0 }); allowStop(); }
 
   const gitDir = path.resolve(project, git('rev-parse', '--git-dir').trim());
   const passFile = path.join(gitDir, 'ho-ag-verify-gate.pass');
   if (existsSync(passFile) && readFileSync(passFile, 'utf8').trim() === contentHash) allowStop();
 
   const state = readState();
+  if (state.turnStart === contentHash) allowStop(); // this turn changed nothing
   if (state.blocks >= MAX_BLOCKS) {
     allowStop(`still failing after ${MAX_BLOCKS} attempts; letting Claude stop. Tell the user which check fails and why.`);
   }
@@ -89,7 +95,7 @@ function main() {
       env: { ...process.env, CI: process.env.CI ?? '1', FORCE_COLOR: '0' },
     });
     if (r.status !== 0) {
-      saveState({ blocks: state.blocks + 1 });
+      saveState({ ...state, blocks: state.blocks + 1 });
       const why = r.error?.code === 'ETIMEDOUT' ? `timed out after ${COMMAND_TIMEOUT_MS / 1000}s` : `exit ${r.status ?? r.signal}`;
       const tail = `${r.stdout ?? ''}${r.stderr ?? ''}`.trimEnd().split('\n').slice(-TAIL_LINES).join('\n');
       process.stderr.write(
@@ -102,6 +108,23 @@ function main() {
   }
 
   writeFileSync(passFile, contentHash);
-  saveState({ blocks: 0 });
+  saveState({ ...state, blocks: 0 });
   allowStop();
+}
+
+// Fingerprint of what the checks would see: HEAD, the command list, uncommitted changes and
+// untracked (not ignored) files.
+function fingerprint(git, project, commands) {
+  const hash = createHash('sha256');
+  try { hash.update(git('rev-parse', 'HEAD')); } catch { hash.update('no-commits'); }
+  hash.update(commands.join('\n'));
+  try { hash.update(git('diff', 'HEAD', '--binary')); } catch {
+    hash.update(git('diff', '--cached', '--binary')); // no commits yet
+    hash.update(git('diff', '--binary'));
+  }
+  for (const f of git('ls-files', '--others', '--exclude-standard', '-z').split('\0').filter(Boolean).sort()) {
+    hash.update(`\0${f}\0`);
+    try { hash.update(readFileSync(path.join(project, f))); } catch { /* unreadable: name only */ }
+  }
+  return hash.digest('hex');
 }

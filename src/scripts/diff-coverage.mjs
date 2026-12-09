@@ -2,15 +2,22 @@
 // Diff coverage: how many of the added or changed source lines are covered by tests.
 //
 //   node .claude/scripts/diff-coverage.mjs --report <file> [--report <file> ...]
-//        [--base <git-ref>] [--min 80]
+//        [--base <git-ref>] [--min 80] [--exclude <regex>]
 //
 // Reports: lcov (Vitest, Jest, c8, coverage.py `--cov-report=lcov`) and JaCoCo XML (Spring).
 // Base:    default is the merge-base with origin/HEAD, main or master; the diff includes
 //          committed changes since then, uncommitted changes and new untracked files.
 // Counted: lines the coverage report marks as executable, in changed source files.
-//          Test files, type declarations and files the report does not know are not counted;
-//          the last ones are listed as "not measured".
-// Exit:    0 = at or above --min (or nothing to measure), 1 = below --min, 2 = usage error.
+//          Not counted: tests, `.d.ts`, `*.config.*`, Storybook stories, `.claude/`.
+// Not measured: a changed source file the report does not list at all — no test loads it,
+//          or the coverage config leaves it out. This FAILS the check: an untested new file
+//          must not pass. Fix: test it, or include it in the coverage config (Vitest
+//          `coverage.include`, Jest `collectCoverageFrom`, coverage.py `source`) so it is
+//          measured. A file with no runtime code (types only) is then reported with zero
+//          executable lines and passes. Files that are deliberately not measured (generated
+//          code) can be left out with --exclude <regex> (matched against the repo path).
+// Exit:    0 = at or above --min and nothing unmeasured (or nothing to measure),
+//          1 = below --min or a changed file is not measured, 2 = usage error.
 import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -20,16 +27,20 @@ const argv = process.argv.slice(2);
 const reports = [];
 let base = '';
 let min = 80;
+let exclude = null;
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === '--report') reports.push(argv[++i]);
   else if (a === '--base') base = argv[++i];
   else if (a === '--min') min = Number(argv[++i]);
+  else if (a === '--exclude') {
+    try { exclude = new RegExp(argv[++i]); } catch { console.error(`invalid --exclude regex: ${argv[i]}`); process.exit(2); }
+  }
   else if (a === '-h' || a === '--help') { usage(0); }
   else { console.error(`unknown argument: ${a}`); usage(2); }
 }
 function usage(code) {
-  console.error('usage: diff-coverage.mjs --report <lcov|jacoco.xml> [--report …] [--base <ref>] [--min 80]');
+  console.error('usage: diff-coverage.mjs --report <lcov|jacoco.xml> [--report …] [--base <ref>] [--min 80] [--exclude <regex>]');
   process.exit(code);
 }
 if (reports.length === 0 || Number.isNaN(min)) usage(2);
@@ -53,8 +64,15 @@ if (!base) {
 
 // ---------- changed lines
 const SOURCE = /\.(tsx?|jsx?|mjs|cjs|vue|svelte|py|java|kt)$/;
-const NOT_COUNTED = /(\.d\.ts$|\.(test|spec)\.[^/]+$|(^|\/)(__tests__|__mocks__|e2e|tests?)\/|(^|\/)test_[^/]+\.py$|_test\.py$|(^|\/)src\/test\/|(^|\/)conftest\.py$)/;
-const counted = (f) => SOURCE.test(f) && !NOT_COUNTED.test(f);
+// Not application code: tests, type declarations, tool config, Storybook, agent tooling.
+const NOT_COUNTED = new RegExp([
+  String.raw`\.d\.ts$`, String.raw`\.(test|spec|stories)\.[^/]+$`,
+  String.raw`(^|/)(__tests__|__mocks__|e2e|tests?)/`, String.raw`(^|/)src/test/`,
+  String.raw`(^|/)test_[^/]+\.py$`, String.raw`_test\.py$`, String.raw`(^|/)conftest\.py$`,
+  String.raw`(^|/)[^/]+\.config\.[^/]+$`, // next.config.mjs, vitest.config.ts, eslint.config.js, …
+  String.raw`(^|/)\.(claude|storybook|husky)/`,
+].join('|'));
+const counted = (f) => SOURCE.test(f) && !NOT_COUNTED.test(f) && !(exclude && exclude.test(f));
 
 const changed = new Map(); // file -> Set(line)
 const add = (file, line) => { if (!changed.has(file)) changed.set(file, new Set()); changed.get(file).add(line); };
@@ -82,8 +100,10 @@ for (const f of git('ls-files', '--others', '--exclude-standard', '-z').split('\
 
 // ---------- coverage reports: path -> Map(line -> hits)
 const coverage = new Map();
+// A file listed in the report with no executable lines (types only) is measured: empty map.
+const known = (p) => { if (!coverage.has(p)) coverage.set(p, new Map()); };
 const put = (p, line, hits) => {
-  if (!coverage.has(p)) coverage.set(p, new Map());
+  known(p);
   const lines = coverage.get(p);
   lines.set(line, Math.max(lines.get(line) ?? 0, hits));
 };
@@ -96,6 +116,7 @@ for (const report of reports) {
     for (const pkg of text.matchAll(/<package name="([^"]*)">([\s\S]*?)<\/package>/g)) {
       for (const sf of pkg[2].matchAll(/<sourcefile name="([^"]+)">([\s\S]*?)<\/sourcefile>/g)) {
         const p = pkg[1] ? `${pkg[1]}/${sf[1]}` : sf[1];
+        known(p);
         for (const l of sf[2].matchAll(/<line nr="(\d+)" mi="(\d+)" ci="(\d+)"/g)) put(p, Number(l[1]), Number(l[3]));
       }
     }
@@ -108,6 +129,7 @@ for (const report of reports) {
         const abs = path.isAbsolute(raw) ? raw : path.resolve(reportDir, raw);
         const rel = path.relative(root, abs);
         sf = rel.startsWith('..') ? raw : rel.split(path.sep).join('/');
+        known(sf);
       } else if (line.startsWith('DA:') && sf) {
         const [ln, hits] = line.slice(3).split(',');
         put(sf, Number(ln), Number(hits));
@@ -155,23 +177,28 @@ const ranges = (ns) => {
 };
 
 const baseName = base ? base.slice(0, 10) : '(no commits)';
-if (total === 0) {
-  console.log(`Diff coverage vs ${baseName}: no changed executable lines in the report.`);
+const pct = total ? (covered / total) * 100 : 100;
+const coverageOk = pct + 1e-9 >= min;
+const ok = coverageOk && notMeasured.length === 0;
+
+if (total === 0 && notMeasured.length === 0) {
+  console.log(`Diff coverage vs ${baseName}: no changed executable lines in the report — PASS`);
+  process.exit(0);
+}
+if (total > 0) {
+  console.log(`Diff coverage vs ${baseName}: ${covered}/${total} changed lines covered = ${pct.toFixed(1)}% (min ${min}%) — ${coverageOk ? 'PASS' : 'FAIL'}`);
 } else {
-  const pct = (covered / total) * 100;
-  const ok = pct + 1e-9 >= min;
-  console.log(`Diff coverage vs ${baseName}: ${covered}/${total} changed lines covered = ${pct.toFixed(1)}% (min ${min}%) — ${ok ? 'PASS' : 'FAIL'}`);
-  if (uncovered.length) {
-    console.log('Uncovered changed lines:');
-    for (const [f, ns] of uncovered) console.log(`  ${f}: ${ranges(ns)}`);
-  }
-  if (notMeasured.length) {
-    console.log('Not measured (changed source files missing from the coverage report — no test loads them, or the coverage config excludes them):');
-    for (const f of notMeasured) console.log(`  ${f}`);
-  }
-  process.exit(ok ? 0 : 1);
+  console.log(`Diff coverage vs ${baseName}: no measured changed lines.`);
+}
+if (uncovered.length) {
+  console.log('Uncovered changed lines:');
+  for (const [f, ns] of uncovered) console.log(`  ${f}: ${ranges(ns)}`);
 }
 if (notMeasured.length) {
-  console.log('Not measured (changed source files missing from the coverage report — no test loads them, or the coverage config excludes them):');
+  console.log(`FAIL — ${notMeasured.length} changed source file(s) not in the coverage report (no test loads them, or the coverage config leaves them out):`);
   for (const f of notMeasured) console.log(`  ${f}`);
+  console.log('Fix: add tests that exercise them, or include them in the coverage config so they are measured ' +
+    '(Vitest coverage.include, Jest collectCoverageFrom, coverage.py source). Generated files: --exclude <regex>.');
 }
+console.log(ok ? 'Result: PASS' : 'Result: FAIL');
+process.exit(ok ? 0 : 1);

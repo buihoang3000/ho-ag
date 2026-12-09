@@ -70,13 +70,49 @@ describe('diff-coverage', () => {
     assert.doesNotMatch(r.stdout, /b\.test\.ts/);
   });
 
-  test('changed files missing from the report are listed as not measured', () => {
+  test('a changed file missing from the report fails, even when the rest is 100%', () => {
     const dir = repo();
     write(dir, 'src/c.ts', lines(3));
     write(dir, 'coverage/lcov.info', lcov('src/a.ts', { 3: 1, 4: 1, 5: 1, 6: 1 }));
     const r = run(dir, '--report', 'coverage/lcov.info');
-    assert.equal(r.status, 0);
-    assert.match(r.stdout, /Not measured[\s\S]*src\/c\.ts/);
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stdout, /not in the coverage report[\s\S]*src\/c\.ts/);
+    assert.match(r.stdout, /Result: FAIL/);
+  });
+
+  test('a brand-new untested file fails when it is the only change', () => {
+    const dir = gitRepo({ files: { 'src/a.ts': lines(2) } });
+    write(dir, 'src/new-feature.ts', lines(20));
+    write(dir, 'coverage/lcov.info', lcov('src/a.ts', { 1: 1 }));
+    const r = run(dir, '--report', 'coverage/lcov.info');
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stdout, /src\/new-feature\.ts/);
+  });
+
+  test('a file in the report with no executable lines (types only) is measured and passes', () => {
+    const dir = gitRepo({ files: { 'src/a.ts': lines(2) } });
+    write(dir, 'src/types.ts', 'export type Id = string;\nexport interface Item { id: Id }\n');
+    write(dir, 'coverage/lcov.info', 'SF:src/types.ts\nend_of_record\n');
+    const r = run(dir, '--report', 'coverage/lcov.info');
+    assert.equal(r.status, 0, r.stdout);
+  });
+
+  test('tool config, stories and the .claude/ tooling never count', () => {
+    const dir = gitRepo({ files: { 'src/a.ts': lines(2) } });
+    for (const f of ['.claude/hooks/bash-guard.mjs', '.claude/scripts/diff-coverage.mjs', 'next.config.mjs',
+      'vitest.config.ts', 'eslint.config.js', 'src/Button.stories.tsx', '.storybook/main.ts']) write(dir, f, lines(5));
+    write(dir, 'coverage/lcov.info', lcov('src/a.ts', { 1: 1 }));
+    const r = run(dir, '--report', 'coverage/lcov.info');
+    assert.equal(r.status, 0, r.stdout);
+  });
+
+  test('--exclude leaves out files that are deliberately not measured', () => {
+    const dir = gitRepo({ files: { 'src/a.ts': lines(2) } });
+    write(dir, 'src/generated/api.ts', lines(50));
+    write(dir, 'coverage/lcov.info', lcov('src/a.ts', { 1: 1 }));
+    assert.equal(run(dir, '--report', 'coverage/lcov.info').status, 1);
+    const r = run(dir, '--report', 'coverage/lcov.info', '--exclude', '^src/generated/');
+    assert.equal(r.status, 0, r.stdout);
   });
 
   test('JaCoCo XML is matched by package path', () => {

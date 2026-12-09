@@ -3,6 +3,22 @@
 Versions follow SemVer: patch = fix in existing behavior, minor = new skill/agent/rule,
 major = change that needs action in installed repos.
 
+## 0.6.1 — 2026-12-09
+
+### Fixed
+- `diff-coverage`: a changed source file missing from the coverage report (no test loads it)
+  now **fails** the check instead of passing as "not measured" — an untested new file could
+  pass the 80% rule before. Files listed in the report with no executable lines (types only)
+  count as measured. New `--exclude <regex>` for generated code.
+- `diff-coverage`: tool config (`*.config.*`), Storybook stories, `.storybook/`, `.husky/` and
+  ho-ag's own `.claude/` files are not application code and are no longer counted (they would
+  have failed every project once "not measured" started to count).
+- `verify-gate`: "read-only turn" now means "this turn changed nothing", not "the working tree
+  is clean". The gate records a fingerprint on `UserPromptSubmit` and skips the checks at
+  `Stop` when the code is unchanged, so a question asked while uncommitted changes exist no
+  longer runs the checks. The 3-block limit is per turn (it reset only per session before, so
+  after giving up once the gate never blocked again). Works in repos without commits.
+
 ## 0.6.0 — 2026-12-09
 
 ### Added

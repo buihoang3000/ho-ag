@@ -7,11 +7,13 @@ import path from 'node:path';
 import { HOOKS, gitRepo, tmp } from './helpers.mjs';
 
 const GATE = path.join(HOOKS, 'verify-gate.mjs');
-const stop = (project, session) =>
+const fire = (event, project, session) =>
   spawnSync('node', [GATE], {
-    input: JSON.stringify({ hook_event_name: 'Stop', session_id: session, stop_hook_active: false }),
+    input: JSON.stringify({ hook_event_name: event, session_id: session, prompt: 'hi' }),
     env: { ...process.env, CLAUDE_PROJECT_DIR: project }, encoding: 'utf8',
   });
+const stop = (project, session) => fire('Stop', project, session);
+const prompt = (project, session) => fire('UserPromptSubmit', project, session);
 const commands = (dir, text) => {
   mkdirSync(path.join(dir, '.claude'), { recursive: true });
   writeFileSync(path.join(dir, '.claude/verify-commands'), text);
@@ -75,6 +77,50 @@ describe('verify-gate', () => {
     const r = stop(dir, session);
     assert.equal(r.status, 0);
     assert.match(r.stderr, /still failing after 3 attempts/);
+  });
+
+  test('a question while uncommitted changes exist does not run the checks', () => {
+    const dir = project();
+    const counter = path.join(tmp(), 'runs');
+    commands(dir, `echo run >> ${counter}; exit 1\n`);
+    writeFileSync(path.join(dir, 'a.txt'), 'work in progress\n'); // left from earlier
+    const session = randomUUID();
+    const p = prompt(dir, session);
+    assert.equal(p.status, 0);
+    assert.equal(p.stdout, '', 'UserPromptSubmit must print nothing (stdout goes into the context)');
+    assert.equal(stop(dir, session).status, 0, 'read-only turn must not be blocked');
+    assert.throws(() => readFileSync(counter), 'commands must not run on a read-only turn');
+  });
+
+  test('a turn that changes code is checked even if the tree was already dirty', () => {
+    const dir = project();
+    commands(dir, 'exit 1\n');
+    writeFileSync(path.join(dir, 'a.txt'), 'work in progress\n');
+    const session = randomUUID();
+    prompt(dir, session);
+    writeFileSync(path.join(dir, 'a.txt'), 'changed in this turn\n');
+    assert.equal(stop(dir, session).status, 2);
+  });
+
+  test('the block counter resets on the next user message', () => {
+    const dir = project();
+    commands(dir, 'exit 1\n');
+    const session = randomUUID();
+    prompt(dir, session);
+    writeFileSync(path.join(dir, 'a.txt'), 'turn 1\n');
+    for (let i = 0; i < 3; i++) assert.equal(stop(dir, session).status, 2);
+    assert.equal(stop(dir, session).status, 0, 'gives up after 3');
+    prompt(dir, session); // new turn
+    writeFileSync(path.join(dir, 'a.txt'), 'turn 2\n');
+    assert.equal(stop(dir, session).status, 2, 'a new turn that changes code is gated again');
+  });
+
+  test('works in a repo with no commits yet', () => {
+    const dir = gitRepo({ commit: false });
+    commands(dir, 'exit 1\n');
+    writeFileSync(path.join(dir, '.gitignore'), '.claude/\n');
+    writeFileSync(path.join(dir, 'a.txt'), 'x\n');
+    assert.equal(stop(dir, randomUUID()).status, 2);
   });
 
   test('fails open on bad input or outside a git repo', () => {

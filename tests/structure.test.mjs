@@ -38,10 +38,12 @@ describe('settings.json', () => {
   test('attribution is switched off', () => {
     assert.deepEqual(settings.attribution, { commit: '', pr: '' });
   });
-  test('the Stop hook runs verify-gate and fails open without node', () => {
-    const c = settings.hooks.Stop[0].hooks[0].command;
-    assert.match(c, /verify-gate\.mjs/);
-    assert.match(c, /\|\| exit 0/);
+  test('verify-gate runs on Stop and UserPromptSubmit and fails open without node', () => {
+    for (const ev of ['Stop', 'UserPromptSubmit']) {
+      const c = settings.hooks[ev][0].hooks[0].command;
+      assert.match(c, /verify-gate\.mjs/, ev);
+      assert.match(c, /\|\| exit 0/, ev);
+    }
     assert.ok(existsSync(path.join(SRC, 'hooks', 'verify-gate.mjs')));
   });
   test('the gate config and check scripts cannot be edited by the agent', () => {
