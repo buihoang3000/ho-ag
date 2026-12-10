@@ -226,6 +226,11 @@ function checkSegment(seg, next, heredocBodies, depth) {
         if (abs === projectDir || !abs.startsWith(projectDir + path.sep)) {
           block(`recursive delete outside the project or of the project itself ("${t}").`);
         }
+        // The guard layer is protected whether or not .claude/ is git-ignored.
+        const rel = path.relative(projectDir, abs).split(path.sep).join('/');
+        if (/^\.claude(\/(hooks|scripts)(\/.*)?)?$/.test(rel)) {
+          block(`recursive delete of the guard layer ("${t}").`);
+        }
         if (!BUILD_DIRS.has(path.basename(abs)) && !gitIgnored(abs)) {
           block(`recursive delete of "${t}", which is not a build folder and not git-ignored, so it may hold work that is not committed.`);
         }

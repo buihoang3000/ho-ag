@@ -175,6 +175,22 @@ describe('regressions from real use', () => {
   }
 });
 
+describe('guard layer survives recursive delete when .claude/ is git-ignored', () => {
+  const ignored = gitRepo({ files: { '.gitignore': '.claude/\n', '.claude/hooks/x.mjs': 'x\n', '.claude/skills/old/SKILL.md': 'x\n' } });
+  for (const [command, expected] of [
+    ['rm -r .claude', 'block'],
+    ['rm -rf .claude/', 'block'],
+    ['rm -r .claude/hooks', 'block'],
+    ['rm -r ./.claude/scripts', 'block'],
+    ['rm -rf .claude/hooks/../hooks', 'block'],
+    ['rm -r .claude/skills/old', 'allow'],
+  ]) {
+    test(`${expected}: ${command}`, () => {
+      assert.equal(runHook('bash-guard', bash(command), ignored).code, expected === 'block' ? 2 : 0);
+    });
+  }
+});
+
 describe('bare git push depends on the current branch', () => {
   test('block on main with commits', () => {
     assert.equal(runHook('bash-guard', bash('git push'), gitRepo({ branch: 'main' })).code, 2);

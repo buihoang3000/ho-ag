@@ -3,6 +3,19 @@
 Versions follow SemVer: patch = fix in existing behavior, minor = new skill/agent/rule,
 major = change that needs action in installed repos.
 
+## 0.6.2 — 2026-12-10
+
+### Changed
+- `CLAUDE.md`: `.claude/verify-commands` only feeds the verify-gate; `/verify` finds and runs
+  the project's own commands without it. When suggesting the gate, Claude gives the exact
+  `cp` command and lines to paste. The file stays user-owned (the agent still may not write it).
+
+### Fixed (security)
+- `bash-guard`: when a project git-ignores `.claude/`, `rm -r .claude`, `rm -r .claude/hooks`
+  and `rm -r .claude/scripts` were allowed (ignored folders count as scratch), which let the
+  agent delete its own guard layer. Recursive deletes of `.claude`, `.claude/hooks` and
+  `.claude/scripts` are now blocked whatever `.gitignore` says.
+
 ## 0.6.1 — 2026-12-09
 
 ### Fixed

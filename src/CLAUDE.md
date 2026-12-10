@@ -83,6 +83,11 @@ do not reshape the command to get past it: show the user the exact command and w
 and let them run it. When the project has `.claude/verify-commands`, the verify-gate keeps you
 from finishing while those checks fail: fix the cause. You may not create or edit that file or
 `.claude/scripts/`; the user turns the gate on and chooses its commands.
+That file only feeds the gate. `/verify` does not depend on it: it finds the project's own
+commands (`package.json`, `pyproject.toml`, CI) and runs them either way. When the gate is off
+and worth turning on, give the user the exact lines to paste, e.g.
+`cp .claude/verify-commands.example .claude/verify-commands`, then the project's real commands
+(`pnpm lint`, `.venv/bin/ruff check .`, …), one per line.
 
 ## 7. Git
 
