@@ -228,7 +228,7 @@ function checkSegment(seg, next, heredocBodies, depth) {
         }
         // The guard layer is protected whether or not .claude/ is git-ignored.
         const rel = path.relative(projectDir, abs).split(path.sep).join('/');
-        if (/^\.claude(\/(hooks|scripts)(\/.*)?)?$/.test(rel)) {
+        if (isGuardTarget(rel)) {
           block(`recursive delete of the guard layer ("${t}").`);
         }
         if (!BUILD_DIRS.has(path.basename(abs)) && !gitIgnored(abs)) {

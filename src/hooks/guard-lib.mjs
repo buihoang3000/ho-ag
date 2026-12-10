@@ -56,14 +56,29 @@ export function secretReason(rawPath) {
   return null;
 }
 
-// The guard layer itself: the agent must not be able to switch it off. That includes the
-// verify-gate's command list and the scripts the checks run (e.g. diff coverage).
+// The guard layer: what the agent must not be able to switch off. Single definition, used by
+// every rule in both hooks.
+//   folders under .claude/ whose whole content is protected: the hooks, and the scripts the
+//   checks run (e.g. diff coverage);
+//   single files under .claude/: settings and the verify-gate's command list.
+const GUARD_DIRS = ['hooks', 'scripts'];
+const GUARD_FILES = ['settings.json', 'settings.local.json', 'verify-commands'];
+const dirs = GUARD_DIRS.join('|');
+const files = GUARD_FILES.map((f) => f.replace(/\./g, '\\.')).join('|');
+const GUARD_FILE_RE = new RegExp(String.raw`(^|/)\.claude/((${dirs})/|(${files})$)`);
+const GUARD_DIR_RE = new RegExp(String.raw`(^|/)\.claude(/(${dirs}))?/?$`);
+
+// A file inside the guard layer (writing, moving or deleting it switches a guard off).
 export function isGuardFile(rawPath) {
-  return /(^|\/)\.claude\/(hooks\/|scripts\/|settings(\.local)?\.json$|verify-commands$)/.test(normalizeToken(rawPath));
+  return GUARD_FILE_RE.test(normalizeToken(rawPath));
 }
 
-// A destination that would put files into the guard layer (cp/mv/ln into .claude/ or .claude/hooks/).
+// `.claude` itself or one of the protected folders (deleting it removes the guard layer).
+export function isGuardDir(rawPath) {
+  return GUARD_DIR_RE.test(normalizeToken(rawPath));
+}
+
+// Anything that is, or would put files into, the guard layer (cp/mv/ln destinations).
 export function isGuardTarget(rawPath) {
-  const p = normalizeToken(rawPath);
-  return isGuardFile(p) || /(^|\/)\.claude(\/hooks|\/scripts)?\/?$/.test(p);
+  return isGuardFile(rawPath) || isGuardDir(rawPath);
 }

@@ -3,6 +3,14 @@
 Versions follow SemVer: patch = fix in existing behavior, minor = new skill/agent/rule,
 major = change that needs action in installed repos.
 
+## 0.6.3 — 2026-12-10
+
+### Internal
+- One definition of the guard layer in `guard-lib.mjs` (`GUARD_DIRS`, `GUARD_FILES`;
+  `isGuardFile`, `isGuardDir`, `isGuardTarget`), used by every rule in both hooks, including
+  the recursive-delete rule added in 0.6.2. No behavior change; `tests/guard-lib.test.mjs`
+  pins the definition.
+
 ## 0.6.2 — 2026-12-10
 
 ### Changed
