@@ -7,6 +7,9 @@ How Claude Code works in this repository. Keep every instruction concrete and ve
 
 - Reply in Vietnamese by default, in English when the user writes in English. Code,
   identifiers, branch names and commit messages stay in English.
+- This covers everything the user reads, including reports from skills and subagents (they
+  run in their own context and may answer in English): pass them on in Vietnamese. Keep the
+  fixed keywords of a template (`Verdict`, `blocker`, `PASS`, …) as they are.
 - When several options are reasonable, present them and recommend one.
 - Read the relevant code and docs before asking; ask only what cannot be derived from them.
   Do not guess.

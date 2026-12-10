@@ -82,6 +82,9 @@ describe('skills', () => {
       assert.equal(frontmatter(read(SRC, 'skills', s, 'SKILL.md'))['disable-model-invocation'], 'true', s);
     }
   });
+  test('/ho-review is told to report in Vietnamese (it runs in its own context)', () => {
+    assert.match(read(SRC, 'skills', 'ho-review', 'SKILL.md'), /write the report in Vietnamese/i);
+  });
   test('/ho-review runs on Opus in a fresh context', () => {
     const fm = frontmatter(read(SRC, 'skills', 'ho-review', 'SKILL.md'));
     assert.equal(fm.model, 'opus');

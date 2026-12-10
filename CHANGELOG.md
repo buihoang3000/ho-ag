@@ -3,6 +3,16 @@
 Versions follow SemVer: patch = fix in existing behavior, minor = new skill/agent/rule,
 major = change that needs action in installed repos.
 
+## 0.7.1 — 2026-12-10
+
+### Fixed
+- `/ho-review` answered in English: it runs in its own context (`context: fork`) and sees only
+  its English instructions, not the conversation. It now writes the report in Vietnamese,
+  keeping the template's keywords (`Verdict`, `blocker`, `spec-drift`, …), paths and code in
+  English so `/pr` can still read it.
+- `CLAUDE.md`: the reply-in-Vietnamese rule covers reports from skills and subagents too;
+  Claude passes them on in Vietnamese.
+
 ## 0.7.0 — 2026-12-10
 
 ### Changed (breaking)

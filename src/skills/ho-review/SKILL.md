@@ -78,6 +78,12 @@ Code and spec must not drift, whoever wrote the code (an agent or the user by ha
 
 ## 4. Output
 
+**Language: write the report in Vietnamese** — the explanation of each finding, the suggested
+fix, the notes. Keep in English: the section headings and keywords of the template below
+(`Verdict`, `approve` / `needs changes`, `blocker` / `major` / `minor`, `high` / `medium` /
+`low`, `spec-drift`), file paths, code, identifiers and technical terms. The fixed keywords let
+`/pr` and other steps read the report; the rest is for the user.
+
 Give every finding a severity (blocker / major / minor) and a confidence (high / medium / low).
 Style preferences go under Notes, not Findings.
 The verdict is `needs changes` when there is any blocker, major or `spec-drift` finding.
@@ -85,7 +91,7 @@ The verdict is `needs changes` when there is any blocker, major or `spec-drift` 
 ```md
 ## Verdict: approve | needs changes
 ## Findings
-- blocker (high) — app/api/users/route.ts:42 — no auth check on DELETE — call requireUser() first
+- blocker (high) — app/api/users/route.ts:42 — DELETE không kiểm tra auth: ai cũng xoá được user — gọi requireUser() trước khi xoá
 ## Spec sync
 - docs/specs/2026-12-01-cart.md — in sync | drift: <spec says X, code does Y at path:line>
 ## Out-of-scope hunks
