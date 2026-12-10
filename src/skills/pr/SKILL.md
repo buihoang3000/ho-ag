@@ -27,7 +27,7 @@ Read exit codes as `<cmd> > /tmp/pr-check.log 2>&1; echo "exit=$?"`, never throu
 6. **Verified on this exact commit**: `/verify` ran green in this session after the last
    change. If not, run `/verify` now. A failing layer stops the skill. A `Not run` layer is
    allowed but goes into the PR and makes it a draft.
-7. **Reviewed**: `/code-review` ran on this diff with no blocker or major finding left. If
+7. **Reviewed**: `/ho-review` ran on this diff with no blocker or major finding left. If
    it has not run, run it now; open blockers or majors stop the skill.
 8. **Existing PR**: `gh pr view --json number,url,state,isDraft` for this branch.
    - open → you will push and update it (step 4);
@@ -76,7 +76,7 @@ results. Leave out a section that does not apply and say why in one line.
 - Not run: <layer> — <reason>
 
 ## Review
-`/code-review`: approve — <n> minor findings left: <one line each, or "none">
+`/ho-review`: approve — <n> minor findings left: <one line each, or "none">
 
 ## Pending
 - AC2 — check on CI

@@ -28,13 +28,19 @@ for (const [rel, info] of Object.entries(files)) {
     console.log(`kept ${rel} (changed by you; ho-ag ${info.removedIn} no longer ships it — delete it if unused)`);
     continue;
   }
-  console.log(`removed ${rel} (no longer part of ho-ag since ${info.removedIn})`);
+  const renamed = info.renamedTo ? `; replaced by ${info.renamedTo}` : '';
+  console.log(`removed ${rel} (no longer part of ho-ag since ${info.removedIn}${renamed})`);
   if (dryRun) continue;
   unlinkSync(abs);
-  // Remove now-empty folders, but never .claude itself or anything above it.
+  // Remove now-empty folders, but never .claude itself or anything above it. A folder that
+  // still holds other files (e.g. a .bak of your own edits) is kept and reported.
   const stop = path.join(target, '.claude');
   for (let dir = path.dirname(abs); dir.startsWith(stop + path.sep); dir = path.dirname(dir)) {
-    if (readdirSync(dir).length) break;
+    const left = readdirSync(dir);
+    if (left.length) {
+      console.log(`kept ${path.relative(target, dir)}/ (still holds: ${left.join(', ')} — not loaded as a skill; delete it when you no longer need it)`);
+      break;
+    }
     rmdirSync(dir);
   }
 }

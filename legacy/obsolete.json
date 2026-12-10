@@ -7,6 +7,17 @@
         "364d7270a625e0aef83e3163a2621847671db1ee471d1b16e56ac0cf541bf0d0",
         "bb150ab4d353d14a5bdf6c111da5340852be70935b83c714bf40efdb9254fd42"
       ]
+    },
+    ".claude/skills/code-review/SKILL.md": {
+      "removedIn": "0.7.0",
+      "renamedTo": ".claude/skills/ho-review/SKILL.md",
+      "sha256": [
+        "4fc034fc797e984f7353a865e6adb1146715296b1ec7b1a17d98cfb76807e9c8",
+        "516602f5b8cbbbfc276bf577e7ec2fcff3d411cdb1b1e182bc9cd6e681bed8a4",
+        "7e01cabdb01dd793d706413587caf6e899111afa38171f577753f8fde7f11e94",
+        "c88932a45f2ffeffa5c8da0944bd5c297be9d9efb7aaa75d10c1f47e97fe8b75",
+        "ecb3736a5e7ccce5abd51a3e698edb72a4a09763b426afe6b1b76efc3148fb28"
+      ]
     }
   }
 }

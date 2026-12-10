@@ -27,7 +27,7 @@ Implement, then Verify.
   unverified only what you cannot check locally (needs a person, a secret, production or an
   external system), each with the reason and the exact question or command that would settle it.
 - Raw idea or vague feature: run `/brainstorm` to agree on a spec before any code. Use this
-  project's skills (`/brainstorm`, `/verify`, `/code-review`, `/commit`, `/pr`) over personal
+  project's skills (`/brainstorm`, `/verify`, `/ho-review`, `/commit`, `/pr`) over personal
   skills or plugins that cover the same step.
 - Plan: before a large change, state a short plan with `## Plan`, `## Assumptions`,
   `## Not requested — needs your OK`. Nothing the user did not ask for is done without OK.
@@ -35,8 +35,10 @@ Implement, then Verify.
   result. Never claim more than you verified. UI changes must be responsive from 320 px to
   desktop and checked at each width in `.claude/rules/responsive.md`. Read exit codes as `<cmd> > log 2>&1; echo
   "exit=$?"`, never through a pipe (the user's shell is zsh, where `PIPESTATUS` is empty).
-- Review: for non-trivial changes, run `/code-review` so a fresh context checks the diff; fix
-  the blockers, list the rest in the report.
+- Review: for non-trivial changes, run `/ho-review` so a fresh context checks the diff; fix
+  the blockers, list the rest in the report. Claude Code's built-in `/code-review` is a
+  different, general review: it does not check spec sync, coverage or responsive UI, so it
+  does not replace `/ho-review`.
 
 ## 3. Testing by change type
 
@@ -62,7 +64,7 @@ How to write a test is in `.claude/rules/testing.md`. When and what to test:
 Specs live in `docs/specs/`. A change that alters behavior a spec describes (acceptance
 criteria, user flow, API, data model, edge cases, `## Files`) updates that spec in the same
 change. If the spec is wrong or unclear, fix or ask about the spec first, then the code.
-`/code-review` flags any drift between the two.
+`/ho-review` flags any drift between the two.
 
 ## 5. Scope
 

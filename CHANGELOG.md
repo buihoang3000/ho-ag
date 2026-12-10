@@ -3,6 +3,20 @@
 Versions follow SemVer: patch = fix in existing behavior, minor = new skill/agent/rule,
 major = change that needs action in installed repos.
 
+## 0.7.0 — 2026-12-10
+
+### Changed (breaking)
+- `/code-review` is now **`/ho-review`**. Newer Claude Code versions ship a built-in
+  `/code-review`, so the two showed up side by side and either could be picked — by the user
+  or by Claude following "run `/code-review`". The built-in one does not check spec sync,
+  diff coverage or responsive UI. `CLAUDE.md`, `/pr` and the README now name `/ho-review`, and
+  `CLAUDE.md` says the built-in review does not replace it.
+- Installer removes the old `.claude/skills/code-review/SKILL.md` when it is an unchanged
+  ho-ag version (`legacy/obsolete.json`); a copy you edited is kept and reported.
+
+### Added
+- Structure test: no project skill may share its name with a Claude Code built-in command.
+
 ## 0.6.3 — 2026-12-10
 
 ### Internal

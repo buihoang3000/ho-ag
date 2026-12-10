@@ -1,6 +1,6 @@
 ---
-name: code-review
-description: Reviews the current diff in a fresh context and reports findings without editing files. Use at the review step of any non-trivial change, or when the user asks for a review of uncommitted or branch work.
+name: ho-review
+description: The ho-ag review step — reviews the current diff in a fresh context against the spec and ho-ag's checks (spec sync, tests and diff coverage, responsive UI, security) and reports findings without editing files. Use at the review step of any non-trivial change, or when the user asks for a review of uncommitted or branch work. Not Claude Code's built-in /code-review.
 context: fork
 model: opus
 allowed-tools: Read, Grep, Glob, Bash

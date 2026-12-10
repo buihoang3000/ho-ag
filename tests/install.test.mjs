@@ -197,6 +197,22 @@ describe('install.sh', () => {
     assert.ok(existsSync(path.join(target, '.claude/skills/verify/SKILL.md')));
   });
 
+  test('a renamed skill is replaced; a leftover .bak keeps its folder and is reported', () => {
+    const target = gitRepo();
+    const old = spawnSync('git', ['-C', ROOT, 'show', '9a81539:src/skills/code-review/SKILL.md'], { encoding: 'utf8' });
+    assert.equal(old.status, 0, 'needs the ho-ag git history');
+    mkdirSync(path.join(target, '.claude/skills/code-review'), { recursive: true });
+    writeFileSync(path.join(target, '.claude/skills/code-review/SKILL.md'), old.stdout);
+    writeFileSync(path.join(target, '.claude/skills/code-review/SKILL.md.bak'), 'my edits\n');
+    const r = install(['-y', target]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /removed \.claude\/skills\/code-review\/SKILL\.md .*replaced by \.claude\/skills\/ho-review/);
+    assert.match(r.stdout, /kept \.claude\/skills\/code-review\/ \(still holds: SKILL\.md\.bak/);
+    assert.ok(existsSync(path.join(target, '.claude/skills/ho-review/SKILL.md')));
+    assert.ok(!existsSync(path.join(target, '.claude/skills/code-review/SKILL.md')));
+    assert.equal(read(target, '.claude/skills/code-review/SKILL.md.bak'), 'my edits\n');
+  });
+
   test('an obsolete file the user changed is kept', () => {
     const target = gitRepo();
     const rel = '.claude/skills/delegate-agy/SKILL.md';

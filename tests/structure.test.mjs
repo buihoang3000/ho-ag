@@ -82,8 +82,8 @@ describe('skills', () => {
       assert.equal(frontmatter(read(SRC, 'skills', s, 'SKILL.md'))['disable-model-invocation'], 'true', s);
     }
   });
-  test('/code-review runs on Opus in a fresh context', () => {
-    const fm = frontmatter(read(SRC, 'skills', 'code-review', 'SKILL.md'));
+  test('/ho-review runs on Opus in a fresh context', () => {
+    const fm = frontmatter(read(SRC, 'skills', 'ho-review', 'SKILL.md'));
     assert.equal(fm.model, 'opus');
     assert.equal(fm.context, 'fork');
   });
@@ -112,6 +112,11 @@ describe('rules', () => {
       assert.match(text, /^---\npaths:\n(\s+- "[^"]+"\n)+---\n/, 'missing or malformed paths frontmatter');
     });
   }
+  test('no project skill shadows a Claude Code built-in command', () => {
+    for (const name of ['code-review', 'review', 'init', 'help', 'doctor', 'config', 'memory', 'plugin', 'mcp', 'hooks', 'permissions']) {
+      assert.ok(!skills.includes(name), `src/skills/${name} has the same name as a built-in command`);
+    }
+  });
   test('responsive rule covers the widths the skills refer to', () => {
     const text = read(SRC, 'rules', 'responsive.md');
     for (const w of ['320', '375', '768', '1024', '1440']) assert.ok(text.includes(w), w);
@@ -121,7 +126,9 @@ describe('rules', () => {
 describe('CLAUDE.md', () => {
   const claude = read(SRC, 'CLAUDE.md');
   test('every /skill it names exists', () => {
+    const BUILT_IN = ['code-review']; // Claude Code's own commands, named only to tell them apart
     for (const [, name] of claude.matchAll(/`\/([a-z][\w-]*)`/g)) {
+      if (BUILT_IN.includes(name)) continue;
       assert.ok(skills.includes(name), `CLAUDE.md names /${name}, but src/skills/${name} does not exist`);
     }
   });
