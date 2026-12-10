@@ -85,16 +85,33 @@ fix, the notes. Keep in English: the section headings and keywords of the templa
 `/pr` and other steps read the report; the rest is for the user.
 
 Give every finding a severity (blocker / major / minor) and a confidence (high / medium / low).
-Style preferences go under Notes, not Findings.
+Keep three kinds apart:
+- **Findings**: a defect in this diff (wrong behavior, missing check, broken contract).
+- **Risks**: something that could cause a bug, data loss, a security or operational problem,
+  but is not a definite defect (an edge case under load, a migration on big tables, an
+  assumption about an outside system, something not verified).
+- **Notes**: information only (style preferences, observations outside the diff).
+
+Every finding and every risk also gets **how to fix it**, because the caller will ask
+the user to choose: `fix:` the recommended fix in one line, and `alt:` a real alternative when
+there is one (a different trade-off, not a reworded copy). When it cannot be fixed in this
+code (needs a person, production data, an outside system, a product decision), write
+`not fixable here: <why> — settle by: <question or check>` instead.
 The verdict is `needs changes` when there is any blocker, major or `spec-drift` finding.
 
 ```md
 ## Verdict: approve | needs changes
 ## Findings
-- blocker (high) — app/api/users/route.ts:42 — DELETE không kiểm tra auth: ai cũng xoá được user — gọi requireUser() trước khi xoá
+- blocker (high) — app/api/users/route.ts:42 — DELETE không kiểm tra auth: ai cũng xoá được user
+  — fix: gọi requireUser() và kiểm tra quyền admin trước khi xoá | alt: chuyển sang soft delete (deletedAt) để khôi phục được
+- minor (medium) — app/cart/page.tsx:18 — danh sách rỗng chỉ hiện trang trắng
+  — fix: thêm empty state "Giỏ hàng trống" kèm nút về trang sản phẩm
 ## Spec sync
 - docs/specs/2026-12-01-cart.md — in sync | drift: <spec says X, code does Y at path:line>
 ## Out-of-scope hunks
 - <path>:<line> — <what it changes and why it looks unrelated>
+## Risks
+- <what could go wrong, where> — fix: <…> | alt: <…>   (or: not fixable here: <why> — settle by: <…>)
 ## Notes
+- <style preference or observation outside the diff>
 ```

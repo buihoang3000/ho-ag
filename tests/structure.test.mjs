@@ -85,6 +85,28 @@ describe('skills', () => {
   test('/ho-review is told to report in Vietnamese (it runs in its own context)', () => {
     assert.match(read(SRC, 'skills', 'ho-review', 'SKILL.md'), /write the report in Vietnamese/i);
   });
+  test('/ho-review gives fix options, and CLAUDE.md asks the user about them', () => {
+    const review = read(SRC, 'skills', 'ho-review', 'SKILL.md');
+    assert.match(review, /`fix:`/);
+    assert.match(review, /`alt:`/);
+    assert.match(review, /not fixable here/);
+    const claudeMd = read(SRC, 'CLAUDE.md');
+    assert.match(claudeMd, /### Review → fix loop/);
+    for (const option of ['(Recommended)', 'Accept the risk', 'Later', 'Stop here']) {
+      assert.ok(claudeMd.includes(option), option);
+    }
+  });
+  test('Risks and Notes are separate sections in every report template', () => {
+    for (const [name, text] of [
+      ['CLAUDE.md', read(SRC, 'CLAUDE.md')],
+      ['ho-review', read(SRC, 'skills', 'ho-review', 'SKILL.md')],
+      ['pr', read(SRC, 'skills', 'pr', 'SKILL.md')],
+    ]) {
+      assert.match(text, /^## Risks$/m, `${name}: ## Risks`);
+      assert.match(text, /^## Notes$/m, `${name}: ## Notes`);
+      assert.doesNotMatch(text, /Notes \/ [Rr]isks/, `${name}: still has a combined Notes / Risks`);
+    }
+  });
   test('/ho-review runs on Opus in a fresh context', () => {
     const fm = frontmatter(read(SRC, 'skills', 'ho-review', 'SKILL.md'));
     assert.equal(fm.model, 'opus');

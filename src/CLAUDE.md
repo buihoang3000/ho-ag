@@ -38,10 +38,34 @@ Implement, then Verify.
   result. Never claim more than you verified. UI changes must be responsive from 320 px to
   desktop and checked at each width in `.claude/rules/responsive.md`. Read exit codes as `<cmd> > log 2>&1; echo
   "exit=$?"`, never through a pipe (the user's shell is zsh, where `PIPESTATUS` is empty).
-- Review: for non-trivial changes, run `/ho-review` so a fresh context checks the diff; fix
-  the blockers, list the rest in the report. Claude Code's built-in `/code-review` is a
+- Review: for non-trivial changes, run `/ho-review` so a fresh context checks the diff, then
+  go through its findings with the user (review → fix loop below) before the final report. Claude Code's built-in `/code-review` is a
   different, general review: it does not check spec sync, coverage or responsive UI, so it
   does not replace `/ho-review`.
+
+### Review → fix loop
+
+Before you stop, every finding and risk that can be fixed here goes to the user as a choice.
+
+1. **Order**: blocker → major → minor → risks that code can address. Notes are not asked
+   about unless the user wants them.
+2. **Ask** with AskUserQuestion, up to 4 findings per call, one question per finding. Say in
+   plain words what goes wrong and where (`path:line`). Options:
+   - the recommended fix, first, marked "(Recommended)";
+   - the alternative fix, when `/ho-review` gave a real one;
+   - **Accept the risk** — it goes under **Risks** in the report, with the user's reason;
+   - **Later** — it goes under **Notes** in the report as a follow-up.
+   A blocker gets no "accept" option: if the user still declines the fix (by typing it), say
+   the task is not done while it stands.
+3. **Fix** what the user chose, run `/verify`, then `/ho-review` again in a fresh context —
+   a fix can introduce new findings.
+4. **Repeat** with what is new or still open. From the second round also offer **Stop here**.
+   After 3 rounds, ask whether to continue instead of going on.
+5. Stop when nothing fixable is left, or the user stops. Findings marked `not fixable here`
+   are not asked as fixes: list them under **Risks** with what would settle them.
+
+No user to ask (unattended run): apply the recommended fix for blockers and majors, list the
+rest in the report.
 
 ## 3. Testing by change type
 
@@ -113,5 +137,8 @@ Close every task with:
 ## Verified
 - `command`: passed / failed because ...
 - Not run: ... because ...
-## Notes / Risks
+## Risks
+- <accepted risk — reason> | <not fixable here — how to settle> | <not verified — why>
+## Notes
+- <follow-up (Later)> | <unrelated problem seen> | <other information>
 ```

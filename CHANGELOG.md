@@ -3,6 +3,25 @@
 Versions follow SemVer: patch = fix in existing behavior, minor = new skill/agent/rule,
 major = change that needs action in installed repos.
 
+## 0.8.0 — 2026-12-10
+
+### Added
+- **Review → fix loop** (`CLAUDE.md`): after `/ho-review`, Claude goes through every finding
+  and fixable risk with the user before stopping — blocker → major → minor → risks, up to 4
+  per AskUserQuestion call, each with the recommended fix, a real alternative, "Accept the
+  risk" (recorded under Risks) and "Later" (a follow-up under Notes). Blockers cannot be accepted.
+  Chosen fixes are applied, then `/verify` and a fresh `/ho-review` run again; new or open
+  findings are asked about in the next round, with "Stop here" from round 2 and a check-in
+  after 3 rounds. Unattended runs fix blockers and majors and list the rest.
+- `/ho-review` gives each finding and risk a `fix:` and, when real, an `alt:`; things code
+  cannot fix are marked `not fixable here` with how to settle them.
+
+### Changed
+- Reports separate **Risks** (could cause harm: accepted risks, not fixable here, not
+  verified) from **Notes** (information: follow-ups chosen as "Later", style, observations
+  outside the diff) — in the final report of `CLAUDE.md`, in `/ho-review` and in the `/pr`
+  description. "Accept the risk" goes to Risks, "Later" to Notes.
+
 ## 0.7.1 — 2026-12-10
 
 ### Fixed

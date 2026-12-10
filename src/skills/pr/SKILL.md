@@ -82,8 +82,11 @@ results. Leave out a section that does not apply and say why in one line.
 - AC2 — check on CI
 - <anything the user must check by hand>
 
-## Notes / risks
-- <migrations, breaking changes, follow-ups>
+## Risks
+- <migrations on existing data, breaking changes, accepted risks with the reason>
+
+## Notes
+- <follow-ups, things reviewers should know>
 ```
 
 No AI attribution anywhere (no "Generated with", no `Co-Authored-By`).
