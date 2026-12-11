@@ -30,6 +30,9 @@ import path from 'node:path';
 
 const MAX_BLOCKS = 3;
 const COMMAND_TIMEOUT_MS = 5 * 60 * 1000;
+// Claude Code kills the Stop hook after its `timeout` in settings.json (900 s). Stay below it so
+// the gate finishes on its own and says what happened, instead of being killed silently.
+const TOTAL_BUDGET_MS = Number(process.env.HO_AG_GATE_BUDGET_MS) || 14 * 60 * 1000;
 const TAIL_LINES = 40;
 
 function allowStop(note) {
@@ -88,15 +91,31 @@ function main() {
   }
 
   const shell = existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh';
-  for (const command of commands) {
+  const started = Date.now();
+  for (const [i, command] of commands.entries()) {
+    const left = TOTAL_BUDGET_MS - (Date.now() - started);
+    if (left <= 1000) {
+      saveState({ ...state, blocks: state.blocks + 1 });
+      process.stderr.write(
+        `verify-gate: ran out of its ${Math.round(TOTAL_BUDGET_MS / 60000)}-minute budget; ` +
+        `${commands.length - i} check(s) did not run, starting with \`${command}\`. The turn is not ` +
+        `verified. Tell the user: the checks in .claude/verify-commands are too slow for the gate — ` +
+        `keep only fast ones there (lint, typecheck, unit tests) and leave build/e2e to /verify. ` +
+        `Attempt ${state.blocks + 1} of ${MAX_BLOCKS}.\n`,
+      );
+      process.exit(2);
+    }
+    const timeout = Math.min(COMMAND_TIMEOUT_MS, left);
     const r = spawnSync(shell, ['-c', command], {
       cwd: project, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: COMMAND_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024,
+      timeout, maxBuffer: 64 * 1024 * 1024,
       env: { ...process.env, CI: process.env.CI ?? '1', FORCE_COLOR: '0' },
     });
     if (r.status !== 0) {
       saveState({ ...state, blocks: state.blocks + 1 });
-      const why = r.error?.code === 'ETIMEDOUT' ? `timed out after ${COMMAND_TIMEOUT_MS / 1000}s` : `exit ${r.status ?? r.signal}`;
+      const why = r.error?.code === 'ETIMEDOUT'
+        ? `timed out after ${Math.round(timeout / 1000)}s${timeout < COMMAND_TIMEOUT_MS ? ' (the gate\'s total budget ran out)' : ''}`
+        : `exit ${r.status ?? r.signal}`;
       const tail = `${r.stdout ?? ''}${r.stderr ?? ''}`.trimEnd().split('\n').slice(-TAIL_LINES).join('\n');
       process.stderr.write(
         `verify-gate: \`${command}\` failed (${why}). Do not finish yet: fix the cause, or if it ` +

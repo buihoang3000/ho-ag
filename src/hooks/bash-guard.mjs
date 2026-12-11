@@ -9,7 +9,7 @@
 // (a quoted message, a heredoc of markdown, a grep pattern).
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { block, readInput, secretReason, isGuardFile, isGuardTarget, normalizeToken } from './guard-lib.mjs';
+import { block, readInput, secretReason, isGuardFile, isGuardTarget, normalizeToken, GUARD_SCOPE } from './guard-lib.mjs';
 
 const cmd = readInput()?.tool_input?.command;
 if (typeof cmd !== 'string' || cmd.trim() === '') process.exit(0);
@@ -189,7 +189,7 @@ function checkScriptText(text) {
     const reason = secretReason(file);
     if (reason) block(`script opens secret material: ${reason}`);
     const writes = WRITE_CALL.test(fn) || (fn === 'open' && /[wax+]/.test(mode || ''));
-    if (writes && isGuardFile(file)) block(`script writes to the guard layer ("${file}").`);
+    if (writes && isGuardFile(file)) block(`script writes to the guard layer ("${file}"; protected: ${GUARD_SCOPE}).`);
   }
 }
 
@@ -229,7 +229,7 @@ function checkSegment(seg, next, heredocBodies, depth) {
         // The guard layer is protected whether or not .claude/ is git-ignored.
         const rel = path.relative(projectDir, abs).split(path.sep).join('/');
         if (isGuardTarget(rel)) {
-          block(`recursive delete of the guard layer ("${t}").`);
+          block(`recursive delete of the guard layer ("${t}"; protected: ${GUARD_SCOPE}).`);
         }
         if (!BUILD_DIRS.has(path.basename(abs)) && !gitIgnored(abs)) {
           block(`recursive delete of "${t}", which is not a build folder and not git-ignored, so it may hold work that is not committed.`);
@@ -326,21 +326,28 @@ function checkSegment(seg, next, heredocBodies, depth) {
     block('`agy --dangerously-skip-permissions` lets Antigravity run any command unchecked. Grant the specific permissions it needs instead.');
   }
 
-  // 11. Changing the guard layer through the shell. Reading it (cat, jq, head) is fine.
-  if (seg.redirects.some(isGuardFile)) block('redirecting output into the guard layer (.claude/hooks, .claude/settings*.json).');
+  // 11. Changing the guard layer through the shell — its files and its folders (.claude,
+  //     .claude/hooks, .claude/scripts). Reading or copying it out (cat, jq, cp -r to /tmp) is fine.
+  const guardBlock = (what) => block(`${what} (protected: ${GUARD_SCOPE}).`);
+  if (seg.redirects.some(isGuardFile)) guardBlock('redirecting output into the guard layer');
   const pathArgs = plain.filter((w) => !w.content).map((w) => w.v);
-  const touches = pathArgs.some(isGuardFile);
-  const WRITE_BINS = ['rm', 'rmdir', 'unlink', 'chmod', 'chown', 'truncate', 'tee', 'shred'];
-  if (touches && WRITE_BINS.includes(bin)) block(`\`${bin}\` on the guard layer.`);
+  const touches = pathArgs.some(isGuardTarget);
+  const WRITE_BINS = ['rm', 'rmdir', 'unlink', 'chmod', 'chown', 'chattr', 'chflags', 'truncate', 'tee', 'shred'];
+  if (touches && WRITE_BINS.includes(bin)) guardBlock(`\`${bin}\` on the guard layer`);
   if (touches && (bin === 'sed' || bin === 'perl') && (hasShort(flags, 'i') || flags.some((f) => f.startsWith('--in-place')))) {
-    block(`in-place edit of the guard layer with ${bin}.`);
+    guardBlock(`in-place edit of the guard layer with ${bin}`);
   }
   if (['cp', 'mv', 'ln', 'install', 'rsync'].includes(bin) && pathArgs.length && isGuardTarget(pathArgs[pathArgs.length - 1])) {
-    block(`\`${bin}\` into the guard layer.`);
+    guardBlock(`\`${bin}\` into the guard layer`);
   }
-  if (bin === 'mv' && touches) block('moving a guard-layer file.');
-  if (bin === 'git' && ['checkout', 'restore', 'rm', 'mv'].includes(plain[0]?.v) && touches) block('git command that changes the guard layer.');
-  if (bin === 'dd' && args.some((w) => w.v.startsWith('of=') && isGuardFile(w.v.slice(3)))) block('dd into the guard layer.');
+  if (bin === 'mv' && touches) guardBlock('moving or renaming the guard layer (it would stop loading)');
+  if (bin === 'find' && touches && args.some((w) => ['-delete', '-exec', '-execdir', '-ok', '-okdir'].includes(w.v))) {
+    guardBlock('`find` that deletes or runs commands inside the guard layer');
+  }
+  if (bin === 'git' && ['checkout', 'restore', 'rm', 'mv', 'clean'].includes(plain[0]?.v) && touches) {
+    guardBlock('git command that changes the guard layer');
+  }
+  if (bin === 'dd' && args.some((w) => w.v.startsWith('of=') && isGuardFile(w.v.slice(3)))) guardBlock('dd into the guard layer');
 }
 
 // ---------------------------------------------------------------------------------------

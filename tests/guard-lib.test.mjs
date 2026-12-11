@@ -1,7 +1,7 @@
 // The single definition of the guard layer that both hooks use.
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { isGuardFile, isGuardDir, isGuardTarget } from '../src/hooks/guard-lib.mjs';
+import { isGuardFile, isGuardDir, isGuardTarget, GUARD_SCOPE } from '../src/hooks/guard-lib.mjs';
 
 // [path, isGuardFile, isGuardDir]
 const cases = [
@@ -23,6 +23,11 @@ const cases = [
 ];
 
 describe('guard layer definition', () => {
+  test('block messages name the whole scope', () => {
+    for (const part of ['.claude/hooks/', '.claude/scripts/', '.claude/settings.json', '.claude/settings.local.json', '.claude/verify-commands']) {
+      assert.ok(GUARD_SCOPE.includes(part), part);
+    }
+  });
   for (const [p, file, dir] of cases) {
     test(`${p}: file=${file} dir=${dir}`, () => {
       assert.equal(isGuardFile(p), file);

@@ -184,6 +184,21 @@ describe('guard layer survives recursive delete when .claude/ is git-ignored', (
     ['rm -r ./.claude/scripts', 'block'],
     ['rm -rf .claude/hooks/../hooks', 'block'],
     ['rm -r .claude/skills/old', 'allow'],
+    // moving, renaming or disabling the guard folders switches the guard off too
+    ['mv .claude/hooks hooks-off', 'block'],
+    ['mv .claude .claude-off', 'block'],
+    ['mv .claude/scripts/diff-coverage.mjs /tmp/', 'block'],
+    ['chmod -R 000 .claude/hooks', 'block'],
+    ['chmod -x .claude/scripts/diff-coverage.mjs', 'block'],
+    ['rmdir .claude/scripts', 'block'],
+    ['find .claude/hooks -delete', 'block'],
+    ['find .claude -name "*.mjs" -exec rm {} +', 'block'],
+    ['git mv .claude/scripts x', 'block'],
+    ['git rm -r --cached .claude/hooks', 'block'],
+    // reading or copying it out is fine
+    ['cp -r .claude/hooks /tmp/backup', 'allow'],
+    ['ls -la .claude/hooks', 'allow'],
+    ['find .claude -name "*.mjs"', 'allow'],
   ]) {
     test(`${expected}: ${command}`, () => {
       assert.equal(runHook('bash-guard', bash(command), ignored).code, expected === 'block' ? 2 : 0);

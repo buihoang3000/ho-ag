@@ -68,6 +68,9 @@ const files = GUARD_FILES.map((f) => f.replace(/\./g, '\\.')).join('|');
 const GUARD_FILE_RE = new RegExp(String.raw`(^|/)\.claude/((${dirs})/|(${files})$)`);
 const GUARD_DIR_RE = new RegExp(String.raw`(^|/)\.claude(/(${dirs}))?/?$`);
 
+// What the block messages name, so Claude reads the real scope of the guard.
+export const GUARD_SCOPE = [...GUARD_DIRS.map((d) => `.claude/${d}/`), ...GUARD_FILES.map((f) => `.claude/${f}`)].join(', ');
+
 // A file inside the guard layer (writing, moving or deleting it switches a guard off).
 export function isGuardFile(rawPath) {
   return GUARD_FILE_RE.test(normalizeToken(rawPath));

@@ -3,6 +3,28 @@
 Versions follow SemVer: patch = fix in existing behavior, minor = new skill/agent/rule,
 major = change that needs action in installed repos.
 
+## 0.8.1 — 2026-12-11
+
+Four bugs `/ho-review` found in ho-ag's own tooling, each reproduced before the fix.
+
+### Fixed
+- `diff-coverage`: relative lcov paths were resolved against the report's folder. Vitest/Jest
+  write them relative to the package (`SF:src/a.ts` in `apps/web/coverage/lcov.info`), so in a
+  monorepo every file looked "not measured" and the check failed at 100% coverage — `/verify`
+  went red and an enabled gate kept Claude from finishing. Paths now resolve against the report
+  folder and each parent up to the repo root, then the current directory, and only to a file
+  that exists (so `apps/api/src/a.ts` is not mistaken for `apps/web/src/a.ts`).
+- `bash-guard` (security): moving, renaming or disabling the guard *folders* was allowed —
+  `mv .claude/hooks hooks-off`, `mv .claude …`, `chmod -R 000 .claude/hooks`,
+  `rmdir .claude/scripts`, `find .claude/hooks -delete`, `git mv .claude/scripts …`. These rules
+  now use `isGuardTarget` (files and folders); reading or copying the guard layer out still works.
+- Block messages in both hooks name the whole protected scope (`GUARD_SCOPE` from
+  `guard-lib.mjs`: hooks, scripts, settings, verify-commands), so Claude reads it correctly.
+- `verify-gate`: Claude Code kills the Stop hook after 900 s while each check could take 300 s,
+  so three slow checks got the gate killed silently. It now has a 14-minute total budget, gives
+  each check at most what is left, and when the budget runs out it blocks with a clear message
+  (which checks did not run, keep only fast ones in `verify-commands`).
+
 ## 0.8.0 — 2026-12-10
 
 ### Added

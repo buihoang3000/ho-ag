@@ -2,8 +2,9 @@
 // PreToolUse hook for the file tools (Read, Edit, MultiEdit, Write, NotebookEdit, Grep).
 // 1. Blocks secret files (dotenv except templates, keys, credential folders).
 //    settings.json deny globs cannot say ".env.* except .env.example", so that rule lives here.
-// 2. Blocks the write tools on the guard layer (.claude/hooks/**, .claude/settings*.json).
-import { block, readInput, secretReason, isGuardFile } from './guard-lib.mjs';
+// 2. Blocks the write tools on the guard layer (GUARD_SCOPE in guard-lib.mjs: hooks, scripts,
+//    settings and the verify-gate's command list).
+import { block, readInput, secretReason, isGuardFile, GUARD_SCOPE } from './guard-lib.mjs';
 
 const input = readInput();
 const tool = input?.tool_name ?? '';
@@ -24,7 +25,8 @@ const WRITE_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
 if (WRITE_TOOLS.has(tool)) {
   for (const p of paths) {
     if (isGuardFile(p)) {
-      block(`${tool} on the guard layer ("${p}"). Edit the ho-ag sources (src/) and reinstall instead.`);
+      block(`${tool} on the guard layer ("${p}"; protected: ${GUARD_SCOPE}). The user changes these: ` +
+        'ho-ag files by editing ho-ag and reinstalling, .claude/verify-commands by hand.');
     }
   }
 }

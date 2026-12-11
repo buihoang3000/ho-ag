@@ -123,6 +123,27 @@ describe('verify-gate', () => {
     assert.equal(stop(dir, randomUUID()).status, 2);
   });
 
+  test('stops on its own within its total budget and says which checks did not run', () => {
+    const dir = project();
+    commands(dir, 'sleep 1\nsleep 1\necho third\n');
+    writeFileSync(path.join(dir, 'a.txt'), 'changed\n');
+    const r = spawnSync('node', [GATE], {
+      input: JSON.stringify({ hook_event_name: 'Stop', session_id: randomUUID() }),
+      env: { ...process.env, CLAUDE_PROJECT_DIR: dir, HO_AG_GATE_BUDGET_MS: '1500' }, encoding: 'utf8',
+    });
+    assert.equal(r.status, 2, 'out of budget is not a pass');
+    assert.match(r.stderr, /budget/);
+  });
+
+  test('the total budget stays below the Stop hook timeout in settings.json', () => {
+    const settings = JSON.parse(readFileSync(path.join(HOOKS, '..', 'settings.json'), 'utf8'));
+    const hookTimeoutS = settings.hooks.Stop[0].hooks[0].timeout;
+    const src = readFileSync(GATE, 'utf8');
+    const m = /TOTAL_BUDGET_MS = Number\(process\.env\.HO_AG_GATE_BUDGET_MS\) \|\| (\d+) \* 60 \* 1000/.exec(src);
+    assert.ok(m, 'TOTAL_BUDGET_MS not found');
+    assert.ok(Number(m[1]) * 60 < hookTimeoutS, `${m[1]} min must be below ${hookTimeoutS}s`);
+  });
+
   test('fails open on bad input or outside a git repo', () => {
     const dir = tmp();
     commands(dir, 'exit 1\n');

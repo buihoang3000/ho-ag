@@ -139,6 +139,29 @@ describe('diff-coverage', () => {
     assert.match(r.stdout, /no changed executable lines/);
   });
 
+  test('monorepo: lcov paths are relative to the package, not to the report folder', () => {
+    const dir = gitRepo({ branch: 'main', files: { 'apps/web/src/a.ts': lines(3), 'apps/api/src/a.ts': lines(3) } });
+    execFileSync('git', ['checkout', '-q', '-b', 'feat/x'], { cwd: dir });
+    write(dir, 'apps/web/src/a.ts', lines(3).replace('x2', 'y2'));
+    write(dir, 'apps/web/coverage/lcov.info', lcov('src/a.ts', { 1: 1, 2: 1, 3: 1 }));
+    for (const [cwd, report] of [[dir, 'apps/web/coverage/lcov.info'], [path.join(dir, 'apps/web'), 'coverage/lcov.info']]) {
+      const r = run(cwd, '--report', report);
+      assert.equal(r.status, 0, `from ${cwd}: ${r.stdout}`);
+      assert.match(r.stdout, /1\/1 changed lines covered = 100\.0%/);
+    }
+  });
+
+  test('monorepo: the same relative path in another package is not confused with it', () => {
+    const dir = gitRepo({ branch: 'main', files: { 'apps/web/src/a.ts': lines(3), 'apps/api/src/a.ts': lines(3) } });
+    execFileSync('git', ['checkout', '-q', '-b', 'feat/x'], { cwd: dir });
+    write(dir, 'apps/api/src/a.ts', lines(3).replace('x2', 'y2')); // change in api
+    write(dir, 'apps/web/coverage/lcov.info', lcov('src/a.ts', { 1: 1, 2: 1, 3: 1 })); // report of web
+    write(dir, 'apps/api/coverage/lcov.info', lcov('src/a.ts', { 1: 1, 2: 0, 3: 1 })); // report of api
+    const r = run(dir, '--report', 'apps/web/coverage/lcov.info', '--report', 'apps/api/coverage/lcov.info');
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stdout, /apps\/api\/src\/a\.ts: 2$/m);
+  });
+
   test('a missing report is a usage error, not a pass', () => {
     const dir = repo();
     const r = run(dir, '--report', 'coverage/lcov.info');

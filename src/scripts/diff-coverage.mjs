@@ -125,10 +125,7 @@ for (const report of reports) {
     let sf = null;
     for (const line of text.split('\n')) {
       if (line.startsWith('SF:')) {
-        const raw = line.slice(3).trim();
-        const abs = path.isAbsolute(raw) ? raw : path.resolve(reportDir, raw);
-        const rel = path.relative(root, abs);
-        sf = rel.startsWith('..') ? raw : rel.split(path.sep).join('/');
+        sf = resolveSource(line.slice(3).trim(), reportDir);
         known(sf);
       } else if (line.startsWith('DA:') && sf) {
         const [ln, hits] = line.slice(3).split(',');
@@ -136,6 +133,30 @@ for (const report of reports) {
       } else if (line.startsWith('end_of_record')) sf = null;
     }
   }
+}
+
+// lcov paths are relative to where the test tool ran (the package root for Vitest/Jest in a
+// monorepo: `SF:src/a.ts` in apps/web/coverage/lcov.info means apps/web/src/a.ts), not to the
+// report's folder. Try the report folder and each parent up to the repo root, then the current
+// directory, and take the first that holds the file. Nothing found: keep the raw path, which
+// still matches by suffix below.
+function resolveSource(raw, reportDir) {
+  const toRepo = (abs) => {
+    const rel = path.relative(root, abs);
+    return rel.startsWith('..') || path.isAbsolute(rel) ? null : rel.split(path.sep).join('/');
+  };
+  if (path.isAbsolute(raw)) return toRepo(raw) ?? raw;
+  const bases = [];
+  for (let dir = reportDir; ; dir = path.dirname(dir)) {
+    bases.push(dir);
+    if (dir === root || dir === path.dirname(dir)) break;
+  }
+  bases.push(process.cwd(), root);
+  for (const base of bases) {
+    const abs = path.resolve(base, raw);
+    if (existsSync(abs)) { const rel = toRepo(abs); if (rel) return rel; }
+  }
+  return raw;
 }
 
 // A changed file matches the report entry with the same path, or the longest entry its path
