@@ -195,6 +195,13 @@ describe('guard layer survives recursive delete when .claude/ is git-ignored', (
     ['find .claude -name "*.mjs" -exec rm {} +', 'block'],
     ['git mv .claude/scripts x', 'block'],
     ['git rm -r --cached .claude/hooks', 'block'],
+    // `..` cannot be used to get around the rules
+    ['rm .claude/skills/../hooks/bash-guard.mjs', 'block'],
+    ['echo {} > .claude/x/../settings.json', 'block'],
+    ['mv .claude/skills/../hooks hooks-off', 'block'],
+    ['cp evil.mjs .claude/skills/../scripts/diff-coverage.mjs', 'block'],
+    ['sed -i s/2/0/ .claude/skills/../hooks/bash-guard.mjs', 'block'],
+    ['cat config/../.env', 'block'],
     // reading or copying it out is fine
     ['cp -r .claude/hooks /tmp/backup', 'allow'],
     ['ls -la .claude/hooks', 'allow'],

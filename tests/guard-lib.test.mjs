@@ -20,6 +20,16 @@ const cases = [
   ['.claude/skills/verify/SKILL.md', false, false],
   ['.claude/settingsXjson', false, false],          // dots are literal
   ['src/hooks/bash-guard.mjs', false, false],       // ho-ag sources stay editable
+  // `..` segments are resolved before matching
+  ['.claude/skills/../hooks/bash-guard.mjs', true, false],
+  ['.claude/x/../settings.json', true, false],
+  ['.claude/skills/../verify-commands', true, false],
+  ['.claude/skills/../scripts/diff-coverage.mjs', true, false],
+  ['.claude/skills/../hooks', false, true],
+  ['.claude/hooks/x/..', false, true],
+  ['.claude/hooks/..', false, true],                // = .claude itself
+  ['/p/.claude/a/b/../../hooks/x.mjs', true, false],
+  ['.claude/hooks/../skills/verify/SKILL.md', false, false], // leaves the guard layer: fine
 ];
 
 describe('guard layer definition', () => {

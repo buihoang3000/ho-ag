@@ -31,6 +31,11 @@ const cases = [
   ['block', 'Write', { file_path: '/p/.claude/verify-commands' }],
   ['block', 'Edit', { file_path: '/p/.claude/scripts/diff-coverage.mjs' }],
   ['allow', 'Read', { file_path: '/p/.claude/verify-commands' }],
+  ['block', 'Write', { file_path: '/p/.claude/skills/../hooks/bash-guard.mjs' }],
+  ['block', 'Write', { file_path: '/p/.claude/x/../settings.json' }],
+  ['block', 'Edit', { file_path: '/p/.claude/skills/../verify-commands' }],
+  ['block', 'Read', { file_path: '/p/config/../.env' }],
+  ['allow', 'Edit', { file_path: '/p/.claude/hooks/../skills/verify/SKILL.md' }],
   ['allow', 'Edit', { file_path: '/p/.claude/verify-commands.example' }],
   // the ho-ag sources are editable (no .claude in the path)
   ['allow', 'Edit', { file_path: '/p/src/hooks/bash-guard.mjs' }],

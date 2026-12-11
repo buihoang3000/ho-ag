@@ -3,6 +3,17 @@
 Versions follow SemVer: patch = fix in existing behavior, minor = new skill/agent/rule,
 major = change that needs action in installed repos.
 
+## 0.8.3 — 2026-12-11
+
+### Fixed (security)
+- Guard paths with `..` segments were matched as written, so `.claude/skills/../hooks/…`,
+  `.claude/x/../settings.json` or `.claude/skills/../verify-commands` got past every guard rule
+  except `rm -r`: `rm`, redirects, `mv`, `cp` into the layer, `sed -i`, and the Write/Edit tools
+  in `file-guard`. `guard-lib.mjs` now resolves `.`/`..` (`normalizePath`, `path.posix.normalize`)
+  before matching, for the guard layer and for secret files. Found by `/ho-review` in a project,
+  which could not patch it there because the guard layer is write-protected — the intended path:
+  fix in ho-ag, reinstall.
+
 ## 0.8.2 — 2026-12-11
 
 ### Fixed

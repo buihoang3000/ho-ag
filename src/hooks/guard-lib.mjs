@@ -2,6 +2,7 @@
 // Hook contract (Claude Code PreToolUse): the hook reads JSON on stdin;
 // exit 0 = allow, exit 2 = block (stderr is shown to Claude as the reason).
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 
 export const HANDOFF =
   'Do not rewrite the command to get around this guard. If it is really needed, ' +
@@ -38,9 +39,16 @@ export function normalizeToken(raw) {
   return t;
 }
 
+// A token as a path: punctuation stripped, then `.` and `..` segments resolved, so
+// `.claude/skills/../hooks/x` is seen as `.claude/hooks/x`. A trailing slash is kept.
+export function normalizePath(raw) {
+  const t = normalizeToken(raw);
+  return t === '' ? '' : path.posix.normalize(t);
+}
+
 // Returns a reason string when the path looks like secret material, else null.
 export function secretReason(rawPath) {
-  const p = normalizeToken(rawPath);
+  const p = normalizePath(rawPath);
   if (p === '') return null;
   const base = p.split('/').pop();
   if (/^\.env/.test(base) && !DOTENV_TEMPLATE.test(base)) {
@@ -73,12 +81,12 @@ export const GUARD_SCOPE = [...GUARD_DIRS.map((d) => `.claude/${d}/`), ...GUARD_
 
 // A file inside the guard layer (writing, moving or deleting it switches a guard off).
 export function isGuardFile(rawPath) {
-  return GUARD_FILE_RE.test(normalizeToken(rawPath));
+  return GUARD_FILE_RE.test(normalizePath(rawPath));
 }
 
 // `.claude` itself or one of the protected folders (deleting it removes the guard layer).
 export function isGuardDir(rawPath) {
-  return GUARD_DIR_RE.test(normalizeToken(rawPath));
+  return GUARD_DIR_RE.test(normalizePath(rawPath));
 }
 
 // Anything that is, or would put files into, the guard layer (cp/mv/ln destinations).
