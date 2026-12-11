@@ -17,9 +17,18 @@
 #pnpm typecheck
 #pnpm test
 #
-# Unit tests with coverage + at least 80% of the added/changed lines covered:
+# Unit tests with coverage + at least 80% of the added/changed lines covered.
+# Single package (vitest installed at the root):
 #pnpm vitest run --coverage --coverage.reporter=lcov --coverage.reporter=text-summary
 #node .claude/scripts/diff-coverage.mjs --report coverage/lcov.info --min 80
+#
+# pnpm monorepo (apps/*, packages/*): the root has no vitest and each package writes its own
+# coverage/lcov.info. Give each tested package a "test:coverage" script, e.g.
+#   "test:coverage": "vitest run --coverage --coverage.reporter=lcov"
+# then run it in every package that has it, and pass all reports (the shell expands the glob;
+# lcov paths are resolved per package):
+#pnpm -r --if-present run test:coverage
+#node .claude/scripts/diff-coverage.mjs --report apps/*/coverage/lcov.info packages/*/coverage/lcov.info --min 80
 #
 # --- Spring Boot ---------------------------------------------------------------------------
 #./mvnw -q verify

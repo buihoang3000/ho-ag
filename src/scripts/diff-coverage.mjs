@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Diff coverage: how many of the added or changed source lines are covered by tests.
 //
-//   node .claude/scripts/diff-coverage.mjs --report <file> [--report <file> ...]
+//   node .claude/scripts/diff-coverage.mjs --report <file> [<file> ...] [--report <file> ...]
 //        [--base <git-ref>] [--min 80] [--exclude <regex>]
 //
 // Reports: lcov (Vitest, Jest, c8, coverage.py `--cov-report=lcov`) and JaCoCo XML (Spring).
@@ -28,24 +28,37 @@ const reports = [];
 let base = '';
 let min = 80;
 let exclude = null;
+let afterReport = false;
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
-  if (a === '--report') reports.push(argv[++i]);
+  if (a === '--report') { reports.push(argv[++i]); afterReport = true; continue; }
   else if (a === '--base') base = argv[++i];
   else if (a === '--min') min = Number(argv[++i]);
   else if (a === '--exclude') {
     try { exclude = new RegExp(argv[++i]); } catch { console.error(`invalid --exclude regex: ${argv[i]}`); process.exit(2); }
   }
   else if (a === '-h' || a === '--help') { usage(0); }
+  // More paths right after --report are reports too, so a shell glob works:
+  // --report apps/*/coverage/lcov.info  →  --report apps/web/… apps/api/…
+  else if (afterReport && !a.startsWith('-')) { reports.push(a); continue; }
   else { console.error(`unknown argument: ${a}`); usage(2); }
+  afterReport = false;
 }
 function usage(code) {
-  console.error('usage: diff-coverage.mjs --report <lcov|jacoco.xml> [--report …] [--base <ref>] [--min 80] [--exclude <regex>]');
+  console.error('usage: diff-coverage.mjs --report <lcov|jacoco.xml> [more reports…] [--base <ref>] [--min 80] [--exclude <regex>]');
   process.exit(code);
 }
 if (reports.length === 0 || Number.isNaN(min)) usage(2);
-for (const r of reports) {
-  if (!r || !existsSync(r)) { console.error(`coverage report not found: ${r} — run the tests with coverage first.`); process.exit(2); }
+// A glob the shell could not expand (e.g. packages/*/… in a repo without packages/) stays as
+// literal text: skip it. A plain path that does not exist is an error.
+for (const r of reports.splice(0)) {
+  if (r && existsSync(r)) reports.push(r);
+  else if (/[*?[]/.test(r ?? '')) console.log(`note: no file matches ${r} — skipped`);
+  else { console.error(`coverage report not found: ${r} — run the tests with coverage first.`); process.exit(2); }
+}
+if (reports.length === 0) {
+  console.error('no coverage report found — run the tests with coverage first.');
+  process.exit(2);
 }
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 * 1024 * 1024 });

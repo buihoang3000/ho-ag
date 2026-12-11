@@ -162,6 +162,41 @@ describe('diff-coverage', () => {
     assert.match(r.stdout, /apps\/api\/src\/a\.ts: 2$/m);
   });
 
+  test('several reports after one --report (what a shell glob expands to)', () => {
+    const dir = gitRepo({ branch: 'main', files: { 'apps/web/src/a.ts': lines(3), 'apps/api/src/a.ts': lines(3) } });
+    execFileSync('git', ['checkout', '-q', '-b', 'feat/x'], { cwd: dir });
+    write(dir, 'apps/web/src/a.ts', lines(3).replace('x2', 'y2'));
+    write(dir, 'apps/api/src/a.ts', lines(3).replace('x3', 'y3'));
+    write(dir, 'apps/web/coverage/lcov.info', lcov('src/a.ts', { 1: 1, 2: 1, 3: 1 }));
+    write(dir, 'apps/api/coverage/lcov.info', lcov('src/a.ts', { 1: 1, 2: 1, 3: 1 }));
+    const r = run(dir, '--report', 'apps/web/coverage/lcov.info', 'apps/api/coverage/lcov.info', '--min', '80');
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /2\/2 changed lines covered = 100\.0%/);
+    // through a real shell glob
+    const g = spawnSync('bash', ['-c', `node ${SCRIPT} --report apps/*/coverage/lcov.info --min 80`], { cwd: dir, encoding: 'utf8' });
+    assert.equal(g.status, 0, g.stdout + g.stderr);
+  });
+
+  test('a glob that matches nothing is skipped; nothing at all is an error', () => {
+    const dir = gitRepo({ branch: 'main', files: { 'apps/web/src/a.ts': lines(3) } });
+    execFileSync('git', ['checkout', '-q', '-b', 'feat/x'], { cwd: dir });
+    write(dir, 'apps/web/src/a.ts', lines(3).replace('x2', 'y2'));
+    write(dir, 'apps/web/coverage/lcov.info', lcov('src/a.ts', { 1: 1, 2: 1, 3: 1 }));
+    // no packages/ folder: bash passes the pattern through unexpanded
+    const g = spawnSync('bash', ['-c', `node ${SCRIPT} --report apps/*/coverage/lcov.info packages/*/coverage/lcov.info --min 80`], { cwd: dir, encoding: 'utf8' });
+    assert.equal(g.status, 0, g.stdout + g.stderr);
+    assert.match(g.stdout, /no file matches packages\/\*\/coverage\/lcov\.info — skipped/);
+    const none = spawnSync('bash', ['-c', `node ${SCRIPT} --report libs/*/coverage/lcov.info`], { cwd: dir, encoding: 'utf8' });
+    assert.equal(none.status, 2);
+    assert.match(none.stderr, /no coverage report found/);
+  });
+
+  test('a stray path that does not follow --report is still an error', () => {
+    const dir = repo();
+    write(dir, 'coverage/lcov.info', lcov('src/a.ts', { 3: 1 }));
+    assert.equal(run(dir, '--min', '80', 'coverage/lcov.info').status, 2);
+  });
+
   test('a missing report is a usage error, not a pass', () => {
     const dir = repo();
     const r = run(dir, '--report', 'coverage/lcov.info');

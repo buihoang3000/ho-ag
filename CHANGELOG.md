@@ -3,6 +3,19 @@
 Versions follow SemVer: patch = fix in existing behavior, minor = new skill/agent/rule,
 major = change that needs action in installed repos.
 
+## 0.8.6 — 2026-12-11
+
+### Fixed
+- `verify-commands.example`: the coverage lines only worked for a single package. In a pnpm
+  monorepo the root has no vitest and each package writes its own `coverage/lcov.info`, so
+  uncommenting them made the gate always fail. Added a monorepo variant: a `test:coverage`
+  script per package, `pnpm -r --if-present run test:coverage`, and every package's report.
+- `diff-coverage`: paths right after `--report` are all reports, so a shell glob works
+  (`--report apps/*/coverage/lcov.info`) and new packages are picked up without editing. A
+  glob that matches nothing (`packages/*/…` in a repo without `packages/`) is skipped with a
+  note; no report at all is still an error.
+  Reported (with repro) by `/ho-review`'s `## ho-ag (upstream)` section in a project.
+
 ## 0.8.5 — 2026-12-11
 
 ### Fixed (security)

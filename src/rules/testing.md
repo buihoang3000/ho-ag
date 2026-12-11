@@ -65,7 +65,8 @@ How to write a test once you are in a test file. When to write which test is in 
 ## Coverage
 
 - Changed lines: **at least 80% covered**, measured with
-  `node .claude/scripts/diff-coverage.mjs --report <lcov or jacoco.xml> --min 80`.
+  `node .claude/scripts/diff-coverage.mjs --report <lcov or jacoco.xml> --min 80`. In a
+  monorepo pass every package's report (`--report apps/*/coverage/lcov.info`).
   A changed source file that no test loads fails the check ("not in the coverage report").
   Configure coverage to include all source files (Vitest `coverage.include`, Jest
   `collectCoverageFrom`, coverage.py `source`) so such files are measured; leave generated
