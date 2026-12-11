@@ -77,6 +77,16 @@ Before you stop, every finding and risk that can be fixed here goes to the user 
 No user to ask (unattended run): apply the recommended fix for blockers and majors, list the
 rest in the report.
 
+### Experiment mode
+
+The process above is the standard and the default. `/experiment <idea>` (started by the user
+only) tries an idea as fast as possible on an `exp/` branch, without spec, TDD, coverage or
+review, then the user chooses: redo it the standard way, try again, or drop it. While on an
+`exp/` branch, follow that skill instead of the standard steps, and you may commit there
+yourself. Experiment code never reaches other branches: no merge, rebase or cherry-pick from
+`exp/` (the guard blocks it), no PR from `exp/`; a good idea is rebuilt the standard way on a
+`feat/` branch. Guards, secrets and "ask before" rules apply in experiments too.
+
 ## 3. Testing by change type
 
 How to write a test is in `.claude/rules/testing.md`. When and what to test:
@@ -139,7 +149,7 @@ and worth turning on, give the user the exact lines to paste, e.g.
 
 - Never commit to `main`/`master`; branch as `feat/…`, `fix/…`, `chore/…`.
 - Commit only when asked, with `/commit` (Conventional Commits in English: `feat:`, `fix:`, …).
-- `/commit` and `/pr` start only when the user types them; you cannot call them. When a flow
+- `/commit`, `/pr` and `/experiment` start only when the user types them; you cannot call them. When a flow
   ends in a commit or a pull request, end with "run `/commit`" (then "`/pr`"); never promise to
   commit, push or open a PR yourself.
 - Commit messages and PR descriptions carry no AI attribution (no `Co-Authored-By`, no tool name).

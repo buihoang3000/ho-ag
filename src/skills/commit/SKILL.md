@@ -21,7 +21,8 @@ extra code changes.
    leftovers (`console.log`, `debugger`, `print(`, `System.out.println`), commented-out code,
    or large generated/binary files that should be in `.gitignore`.
 5. If code changed since the last green `/verify` in this session, ask whether to run
-   `/verify` first or commit as is.
+   `/verify` first or commit as is. On an `exp/` branch (experiment mode) skip this question
+   and use the type `chore(exp):`; the secret and debug checks of step 4 still apply.
 
 ## 2. Group the changes
 

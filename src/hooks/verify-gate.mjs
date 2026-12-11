@@ -62,6 +62,12 @@ function main() {
     execFileSync('git', args, { cwd: project, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 * 1024 * 1024 });
   try { git('rev-parse', '--is-inside-work-tree'); } catch { allowStop(); }
 
+  // Experiment mode (/experiment) works on exp/ branches and skips the standard checks on
+  // purpose; its code is redone the standard way before it reaches real work.
+  let branch = '';
+  try { branch = git('branch', '--show-current').trim(); } catch { /* detached or no commits */ }
+  if (branch.startsWith('exp/')) allowStop();
+
   // What would be checked: HEAD + uncommitted changes + untracked (not ignored) files.
   const status = git('status', '--porcelain');
   const session = String(input.session_id ?? 'unknown').replace(/[^\w.-]/g, '_').slice(0, 64);

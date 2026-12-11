@@ -144,6 +144,13 @@ describe('verify-gate', () => {
     assert.ok(Number(m[1]) * 60 < hookTimeoutS, `${m[1]} min must be below ${hookTimeoutS}s`);
   });
 
+  test('experiments (exp/ branches) are not gated', () => {
+    const dir = gitRepo({ branch: 'exp/try-ws', files: { '.gitignore': '.claude/\n', 'a.txt': 'a\n' } });
+    commands(dir, 'exit 1\n');
+    writeFileSync(path.join(dir, 'a.txt'), 'quick hack\n');
+    assert.equal(stop(dir, randomUUID()).status, 0);
+  });
+
   test('fails open on bad input or outside a git repo', () => {
     const dir = tmp();
     commands(dir, 'exit 1\n');

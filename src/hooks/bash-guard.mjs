@@ -304,6 +304,12 @@ function checkSegment(seg, next, heredocBodies, depth) {
       block(`\`git ${sub} .\` discards uncommitted changes.`);
     }
     if (sub === 'stash' && plain.some((w) => w.v === 'drop' || w.v === 'clear')) block('`git stash drop/clear` deletes stashed work.');
+    // Experiment code (/experiment, exp/ branches) is redone the standard way, never merged.
+    if (['merge', 'rebase', 'cherry-pick', 'pull'].includes(sub) &&
+        plain.slice(1).some((w) => /(^|\/)exp\//.test(w.v)) && !currentBranch().startsWith('exp/')) {
+      block(`\`git ${sub}\` of an exp/ branch into ${currentBranch() || 'this branch'}: experiment code ` +
+        'is not merged into real work. Redo it the standard way (see /experiment, "Làm chuẩn lại").');
+    }
     // `git stash -u/-a` also takes untracked (and with -a ignored) files off the disk. When the
     // guard layer is not committed yet, that removes it until `git stash pop`. Plain
     // `git stash` keeps untracked files and restores the committed guard, so it is left to the

@@ -3,6 +3,27 @@
 Versions follow SemVer: patch = fix in existing behavior, minor = new skill/agent/rule,
 major = change that needs action in installed repos.
 
+## 0.9.0 — 2026-12-11
+
+### Added
+- **Experiment mode** — `/experiment <idea>` (user-invoked only). The current process stays the
+  standard and the default; an experiment answers one question as fast as possible:
+  hypothesis in one line → `exp/<slug>` branch → the quickest build (no spec, TDD, tests,
+  coverage or review; hard-coding and mocks are fine; Claude may commit on `exp/` itself) →
+  just enough checking to show the result → the user decides: **Làm chuẩn lại** (note the
+  learnings in `docs/experiments/`, new `feat/` branch from the base, `/brainstorm` with the
+  note, standard process; the experiment code is a reference only), **Thử tiếp**, or **Bỏ**
+  (optional note, delete the branch after confirming).
+- Guards that keep experiment code out of real work, keyed on the `exp/` branch name:
+  `bash-guard` blocks `git merge` / `rebase` / `cherry-pick` / `pull` of an `exp/` branch into
+  a non-`exp/` branch (reading it with `diff`/`show` is fine); `/pr` refuses `exp/` branches;
+  `verify-gate` does not gate `exp/` branches; `/commit` there uses `chore(exp):` and skips the
+  `/verify` question.
+- `CLAUDE.md`: "Experiment mode" section; guards, secrets and "ask before" still apply.
+- Experiment commits stage only the experiment's own files, never `git add -A`: in a trial run,
+  `-A` swept the user's untracked `.claude/verify-commands` onto the `exp/` branch, so it
+  vanished (and the gate went off silently) after switching back.
+
 ## 0.8.6 — 2026-12-11
 
 ### Fixed

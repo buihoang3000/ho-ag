@@ -245,6 +245,29 @@ describe('git stash cannot take an uncommitted guard layer off the disk', () => 
   }
 });
 
+describe('experiment code (exp/ branches) is never merged into real work', () => {
+  const onFeature = gitRepo({ branch: 'feat/cart' });
+  const onExp = gitRepo({ branch: 'exp/try-ws' });
+  for (const [dir, where, command, expected] of [
+    [onFeature, 'feat/cart', 'git merge exp/try-ws', 'block'],
+    [onFeature, 'feat/cart', 'git merge --squash exp/try-ws', 'block'],
+    [onFeature, 'feat/cart', 'git merge origin/exp/try-ws', 'block'],
+    [onFeature, 'feat/cart', 'git cherry-pick exp/try-ws', 'block'],
+    [onFeature, 'feat/cart', 'git rebase exp/try-ws', 'block'],
+    [onFeature, 'feat/cart', 'git pull origin exp/try-ws', 'block'],
+    [onFeature, 'feat/cart', 'git merge feat/other', 'allow'],
+    [onFeature, 'feat/cart', 'git switch -c exp/try-ws', 'allow'],
+    [onFeature, 'feat/cart', 'git diff exp/try-ws', 'allow'],          // reading it as a reference is fine
+    [onFeature, 'feat/cart', 'git show exp/try-ws:src/a.ts', 'allow'],
+    [onExp, 'exp/try-ws', 'git merge exp/other-idea', 'allow'],        // between experiments
+    [onExp, 'exp/try-ws', 'git rebase main', 'allow'],
+  ]) {
+    test(`${expected}: ${command} (on ${where})`, () => {
+      assert.equal(runHook('bash-guard', bash(command), dir).code, expected === 'block' ? 2 : 0);
+    });
+  }
+});
+
 describe('bare git push depends on the current branch', () => {
   test('block on main with commits', () => {
     assert.equal(runHook('bash-guard', bash('git push'), gitRepo({ branch: 'main' })).code, 2);

@@ -21,7 +21,9 @@ Read exit codes as `<cmd> > /tmp/pr-check.log 2>&1; echo "exit=$?"`, never throu
 3. **The remote is on GitHub and reachable**: `gh repo view --json nameWithOwner,defaultBranchRef`
    succeeds. Note the default branch → BASE (usually `main`).
 4. **On a feature branch**: `git branch --show-current` is not BASE, `main` or `master`.
-   Otherwise stop and suggest a branch name.
+   Otherwise stop and suggest a branch name. An `exp/` branch is an experiment: stop — its
+   code is redone the standard way first (`/experiment`, "Làm chuẩn lại"), never opened as a
+   PR.
 5. **Everything is committed**: `git status --porcelain` is empty. Otherwise stop: "run
    `/commit` first" (you cannot start `/commit` yourself).
 6. **Verified on this exact commit**: `/verify` ran in this session after the last change. If

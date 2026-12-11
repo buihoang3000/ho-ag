@@ -77,8 +77,8 @@ describe('skills', () => {
       assert.ok(fm.description && fm.description.length > 40, 'description too short');
     });
   }
-  test('/commit and /pr can only be started by the user', () => {
-    for (const s of ['commit', 'pr']) {
+  test('/commit, /pr and /experiment can only be started by the user', () => {
+    for (const s of ['commit', 'pr', 'experiment']) {
       assert.equal(frontmatter(read(SRC, 'skills', s, 'SKILL.md'))['disable-model-invocation'], 'true', s);
     }
   });
@@ -147,6 +147,20 @@ describe('skills', () => {
     assert.match(review, /never count for the verdict/);
     assert.match(review, /tests live in the ho-ag repository/);
     assert.match(read(SRC, 'CLAUDE.md'), /ho-ag \(upstream\)` section is about ho-ag itself/);
+  });
+  test('experiment mode: exp/ branch, standard skipped, never merged, redo or drop', () => {
+    const exp = read(SRC, 'skills', 'experiment', 'SKILL.md');
+    assert.match(exp, /git switch -c exp\//);
+    assert.match(exp, /Làm chuẩn lại/);
+    assert.match(exp, /\*\*Bỏ\*\*/);
+    assert.match(exp, /do not merge, rebase or cherry-pick/);
+    assert.match(exp, /\$ARGUMENTS/);
+    assert.match(exp, /never `git add -A`/, 'experiment commits must not sweep the user\'s untracked files');
+    const claudeMd = read(SRC, 'CLAUDE.md');
+    assert.match(claudeMd, /### Experiment mode/);
+    assert.match(claudeMd, /standard and the default/);
+    assert.match(read(SRC, 'skills', 'pr', 'SKILL.md'), /An `exp\/` branch is an experiment: stop/);
+    assert.match(read(SRC, 'skills', 'commit', 'SKILL.md'), /chore\(exp\):/);
   });
   test('/ho-review runs on Opus in a fresh context', () => {
     const fm = frontmatter(read(SRC, 'skills', 'ho-review', 'SKILL.md'));

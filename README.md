@@ -82,7 +82,7 @@ Run them after every change to `src/` or `install.sh`.
 - [x] 2. `rules/profile.md` — who I am, how to explain things to me
 - [x] 3. `settings.json` — permission baseline
 - [x] 4. Guard hooks — `bash-guard.mjs`, `file-guard.mjs` (Node.js)
-- [x] 5. Skills — `/brainstorm`, `/verify`, `/ho-review`, `/commit`, `/pr` (`/delegate-agy` removed in 0.3.0)
+- [x] 5. Skills — `/brainstorm`, `/verify`, `/ho-review`, `/commit`, `/pr`, `/experiment` (`/delegate-agy` removed in 0.3.0)
 - [x] 6. Subagents — `codebase-explorer`, `web-researcher`, `test-writer`
 - [x] 7. `install.sh` — install into another repo (+ `AGENTS.md` for other coding agents)
 - [x] 8. Tests for hooks and installer (`npm test`)
