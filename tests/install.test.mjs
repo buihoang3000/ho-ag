@@ -243,6 +243,15 @@ describe('install.sh', () => {
     assert.match(r.stdout, /cp \.claude\/verify-commands\.example \.claude\/verify-commands/);
   });
 
+  test('a manifest lists every file ho-ag manages, for /ho-review', () => {
+    const target = gitRepo();
+    install(['-y', target]);
+    const lines = read(target, '.claude/ho-ag-manifest').split('\n').filter((l) => l && !l.startsWith('#'));
+    for (const rel of expectedFiles()) assert.ok(lines.includes(rel), `manifest misses ${rel}`);
+    for (const rel of ['AGENTS.md', '.claude/ho-ag-version']) assert.ok(lines.includes(rel), rel);
+    assert.ok(!lines.includes('.claude/verify-commands'), 'verify-commands belongs to the user');
+  });
+
   test('the installed hooks work in the target repo', () => {
     const target = gitRepo();
     install(['-y', target]);

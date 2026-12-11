@@ -93,7 +93,27 @@ Code and spec must not drift, whoever wrote the code (an agent or the user by ha
    finding ("no spec covers this behavior").
 5. No `docs/specs/` folder at all: write "Spec sync: no specs in this project" and skip.
 
-## 4. Output
+## 4. ho-ag's own files
+
+Files listed in `.claude/ho-ag-manifest` are ho-ag's tooling (hooks, scripts, skills, agents,
+rules, settings, `CLAUDE.md`, the ho-ag block of `AGENTS.md`). The user wants ho-ag's problems
+found, so review them too — but apart from the user's change:
+
+- They never count for the verdict, never appear under Findings, Risks or Out-of-scope hunks,
+  and never go to the fix loop: they cannot be fixed here (the guard layer is write-protected,
+  and the installer overwrites these files on every update). They are fixed in ho-ag.
+- **Reproduce before you report.** Run the installed hook or script and show the command and
+  its output — hooks only judge, they do not run the command, e.g.
+  `echo '{"tool_name":"Bash","tool_input":{"command":"<cmd>"}}' | CLAUDE_PROJECT_DIR=$PWD node .claude/hooks/bash-guard.mjs; echo "exit=$?"`
+  — or point at two places that contradict each other (quote both). Read the whole function
+  and the code that calls it before you conclude: a helper may not be the one the rules use.
+  Not reproduced → write it as a question, not a finding.
+- **Not findings (by design):** ho-ag's tests live in the ho-ag repository, not in this
+  project; guard-layer files are write-protected; `.claude/verify-commands` is written by the
+  user only; `/commit` and `/pr` are started by the user only.
+- Report them under `## ho-ag (upstream)` with the version from `.claude/ho-ag-version`.
+
+## 5. Output
 
 **Language: write the report in Vietnamese** — the explanation of each finding, the suggested
 fix, the notes. Keep in English: the section headings and keywords of the template below
@@ -126,9 +146,15 @@ The verdict is `needs changes` when there is any blocker, major or `spec-drift` 
 ## Spec sync
 - docs/specs/2026-12-01-cart.md — in sync | drift: <spec says X, code does Y at path:line>
 ## Out-of-scope hunks
-- <path>:<line> — <what it changes and why it looks unrelated>
+- <path>:<line> — <what it changes and why it looks unrelated>   (never files from the manifest)
 ## Risks
 - <what could go wrong, where> — fix: <…> | alt: <…>   (or: not fixable here: <why> — settle by: <…>)
 ## Notes
 - <style preference or observation outside the diff>
+## ho-ag (upstream)
+ho-ag <version> — <n> issue(s) reproduced, <n> question(s)   (or: "no issues")
+- <severity> — <.claude/... path:line> — <what goes wrong>
+  — repro: `<command>` → `<output, exit code>`
+  — fix in ho-ag: <suggestion>
+- question — <path:line> — <what looks wrong but could not be reproduced, and why>
 ```

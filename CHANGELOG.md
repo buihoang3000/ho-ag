@@ -3,6 +3,20 @@
 Versions follow SemVer: patch = fix in existing behavior, minor = new skill/agent/rule,
 major = change that needs action in installed repos.
 
+## 0.8.4 — 2026-12-11
+
+### Changed
+- `/ho-review` still reviews ho-ag's own files in a real project (to find ho-ag's problems),
+  but apart from the user's change: they go under `## ho-ag (upstream)`, never count for the
+  verdict, never enter the fix loop, and are handed to the user as one block for ho-ag.
+  Each issue must be **reproduced** (run the installed hook/script, show command and output,
+  or quote two contradicting places) — the `..` report against `normalizeToken` was a false
+  positive because the rules use `normalizePath`. By-design items (tests live in ho-ag, guard
+  files write-protected, user-owned `verify-commands`, user-only `/commit` and `/pr`) are not
+  findings.
+- Installer writes `.claude/ho-ag-manifest`: every file ho-ag manages, so the reviewer knows
+  which files are ho-ag's.
+
 ## 0.8.3 — 2026-12-11
 
 ### Fixed (security)

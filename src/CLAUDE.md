@@ -70,6 +70,9 @@ Before you stop, every finding and risk that can be fixed here goes to the user 
    After 3 rounds, ask whether to continue instead of going on.
 5. Stop when nothing fixable is left, or the user stops. Findings marked `not fixable here`
    are not asked as fixes: list them under **Risks** with what would settle them.
+6. The `## ho-ag (upstream)` section is about ho-ag itself, not this task: never ask fixes
+   for it and never try to change those files. At the end, give it to the user unchanged as
+   one block to paste into the ho-ag project.
 
 No user to ask (unattended run): apply the recommended fix for blockers and majors, list the
 rest in the report.

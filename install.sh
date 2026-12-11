@@ -70,8 +70,12 @@ fi
 added=0; updated=0; same=0
 
 # install_file <source> <relative destination>
+MANAGED=""   # every path ho-ag owns in the target, written to .claude/ho-ag-manifest
+
 install_file() {
   local src="$1" rel="$2" dest="$TARGET/$2"
+  MANAGED="$MANAGED$rel
+"
   if [ -f "$dest" ] && cmp -s "$src" "$dest"; then
     same=$((same + 1)); return
   fi
@@ -186,10 +190,17 @@ if [ $uses_prettier -eq 1 ]; then
   fi
 fi
 
-# --- Version stamp ---------------------------------------------------------------------------
+# --- Version stamp and manifest -----------------------------------------------------------
+# The manifest tells /ho-review which files are ho-ag's own tooling (reviewed separately and
+# reported back to ho-ag, never fixed in the project). AGENTS.md: only the ho-ag block.
 if [ $DRY_RUN -eq 0 ]; then
   mkdir -p "$TARGET/.claude"
   printf 'version=%s\n' "$VERSION" > "$TARGET/.claude/ho-ag-version"
+  {
+    echo "# Files managed by ho-ag $VERSION. Do not edit them here: fix ho-ag and reinstall."
+    echo "# AGENTS.md: only the part between <!-- ho-ag:begin --> and <!-- ho-ag:end -->."
+    { echo "AGENTS.md"; echo ".claude/ho-ag-version"; echo ".claude/ho-ag-manifest"; printf '%s' "$MANAGED"; } | sort -u
+  } > "$TARGET/.claude/ho-ag-manifest"
 fi
 
 say ""

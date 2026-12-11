@@ -139,6 +139,15 @@ describe('skills', () => {
     assert.match(read(SRC, 'skills', 'brainstorm', 'SKILL.md'), /`implemented`/);
     assert.match(read(SRC, 'CLAUDE.md'), /`Status: implemented`/);
   });
+  test('/ho-review reports ho-ag issues apart, reproduced, and outside the verdict', () => {
+    const review = read(SRC, 'skills', 'ho-review', 'SKILL.md');
+    assert.match(review, /\.claude\/ho-ag-manifest/);
+    assert.match(review, /^## ho-ag \(upstream\)$/m);
+    assert.match(review, /Reproduce before you report/);
+    assert.match(review, /never count for the verdict/);
+    assert.match(review, /tests live in the ho-ag repository/);
+    assert.match(read(SRC, 'CLAUDE.md'), /ho-ag \(upstream\)` section is about ho-ag itself/);
+  });
   test('/ho-review runs on Opus in a fresh context', () => {
     const fm = frontmatter(read(SRC, 'skills', 'ho-review', 'SKILL.md'));
     assert.equal(fm.model, 'opus');
