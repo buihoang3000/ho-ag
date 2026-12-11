@@ -107,6 +107,38 @@ describe('skills', () => {
       assert.doesNotMatch(text, /Notes \/ [Rr]isks/, `${name}: still has a combined Notes / Risks`);
     }
   });
+  test('/pr follows the review → fix loop: accepted majors go on, blockers stop, no decision asks', () => {
+    const pr = read(SRC, 'skills', 'pr', 'SKILL.md');
+    assert.doesNotMatch(pr, /open blockers or majors stop/i, '/pr must not ignore accepted majors');
+    assert.match(pr, /a blocker cannot be accepted/i);
+    assert.match(pr, /accepted major/);
+    assert.match(pr, /Never treat silence as acceptance/);
+    assert.match(read(SRC, 'CLAUDE.md'), /A blocker gets no "accept" option/);
+  });
+  test('/ho-review gets task and evidence as input, since it cannot see the conversation', () => {
+    const review = read(SRC, 'skills', 'ho-review', 'SKILL.md');
+    assert.match(review, /\$ARGUMENTS/);
+    assert.match(frontmatter(review)['argument-hint'] ?? '', /task:.*spec:.*evidence:/);
+    assert.doesNotMatch(review, /from the conversation\. Judge/, 'must not rely on the conversation');
+    assert.match(review, /not shown/);
+    assert.match(read(SRC, 'CLAUDE.md'), /\/ho-review task: .*\| spec: .*\| evidence:/s);
+  });
+  test('/ho-review reads new files that are not added yet', () => {
+    assert.match(read(SRC, 'skills', 'ho-review', 'SKILL.md'), /git ls-files --others --exclude-standard/);
+  });
+  test('/pr: accepted coverage shortfall goes on, failing checks stop', () => {
+    const pr = read(SRC, 'skills', 'pr', 'SKILL.md');
+    assert.doesNotMatch(pr, /A failing layer stops the skill\./);
+    assert.match(pr, /lint, typecheck, tests or build \*\*failing\*\* → stop/);
+    assert.match(pr, /diff coverage below the minimum/);
+  });
+  test('CLAUDE.md warns when an accepted risk is enforced by the verify-gate', () => {
+    assert.match(read(SRC, 'CLAUDE.md'), /gate will keep\s+blocking/);
+  });
+  test('something sets the spec status that /brainstorm defines', () => {
+    assert.match(read(SRC, 'skills', 'brainstorm', 'SKILL.md'), /`implemented`/);
+    assert.match(read(SRC, 'CLAUDE.md'), /`Status: implemented`/);
+  });
   test('/ho-review runs on Opus in a fresh context', () => {
     const fm = frontmatter(read(SRC, 'skills', 'ho-review', 'SKILL.md'));
     assert.equal(fm.model, 'opus');

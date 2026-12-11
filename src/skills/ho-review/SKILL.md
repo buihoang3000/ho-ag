@@ -4,6 +4,7 @@ description: The ho-ag review step — reviews the current diff in a fresh conte
 context: fork
 model: opus
 allowed-tools: Read, Grep, Glob, Bash
+argument-hint: "task: <one line> | spec: <docs/specs/… or none> | evidence: <the /verify results>"
 ---
 
 # Code review (fresh context)
@@ -11,15 +12,29 @@ allowed-tools: Read, Grep, Glob, Bash
 You are reviewing someone else's diff. You report; you never edit files, stage, commit or push.
 Bash is for read-only commands (`git diff`, `git log`, `grep`, running tests).
 
+You run in your own context: you do **not** see the conversation. What you know about the task
+and the checks that already ran is only this input from the caller:
+
+$ARGUMENTS
+
 ## 1. Scope
 
-1. Collect the diff: `git diff`, `git diff --cached`, and on a branch
-   `git diff $(git merge-base HEAD origin/HEAD)...HEAD` (use `main` if `origin/HEAD` is unset).
-2. Find the task or plan this diff is for, from the conversation. Judge everything against it.
+1. Collect the change:
+   - `git diff`, `git diff --cached`, and on a branch
+     `git diff $(git merge-base HEAD origin/HEAD)...HEAD` (use `main` if `origin/HEAD` is unset);
+   - **new files that are not added yet**: `git ls-files --others --exclude-standard` — read
+     each one in full; a new component, route or test is part of the change.
+2. **The task**: take it from the input above (`task:` and `spec:`). If it is missing, infer it
+   from a spec whose `## Files` matches the changed paths, the branch name and the commit
+   messages, and write `Task: not given — inferred from <source>` at the top of the report.
+   Without a known task, scope findings are at most **minor**.
 3. Read the code around each hunk; do not judge hunks in isolation.
-4. Evidence about the runtime (Node/Java version, OS, CI result, browser) comes from logs and
-   outputs of the actual run: CI logs, test reports, command output shown in this session. Never infer it from your own shell: it may use another Node version or skip
-   `.nvmrc`. No evidence → write "not shown", not "verified".
+4. **Evidence** (test results, coverage, responsive checks, Node/Java version, CI) comes from
+   the `evidence:` input or from read-only commands you run yourself — e.g. when a coverage
+   report exists (`coverage/lcov.info`, `target/site/jacoco/jacoco.xml`), run
+   `node .claude/scripts/diff-coverage.mjs --report <file> --min 80`. Never infer runtime facts
+   from your own shell (it may use another Node version or skip `.nvmrc`). Evidence you do not
+   have is a **Risk** `not shown — <what is missing>`, not a finding and not "verified".
 
 ## 2. Checklist
 
@@ -34,9 +49,10 @@ Bash is for read-only commands (`git diff`, `git log`, `grep`, running tests).
   have a regression test that fails without the fix. Tests follow `.claude/rules/testing.md`
   (deterministic, mock at the boundary, assert behavior); a test without a meaningful
   assertion is a major finding.
-- Coverage: changed lines below 80% (from `diff-coverage.mjs` output in the evidence) is a
-  **major** finding unless the uncovered lines are explained (e.g. defensive branch that
-  cannot be reached in tests). A lowered coverage threshold is a blocker.
+- Coverage: changed lines below 80% (from `diff-coverage.mjs` in the evidence or run by you)
+  is a **major** finding unless the uncovered lines are explained (e.g. a defensive branch
+  that cannot be reached in tests). No coverage evidence → a Risk `not shown`. A lowered
+  coverage threshold is a blocker.
 - Security: no secrets in code or logs, input validated at the boundary, no injection
   (SQL, shell, `dangerouslySetInnerHTML`), auth checked on every new endpoint.
 
@@ -48,8 +64,9 @@ Bash is for read-only commands (`git diff`, `git log`, `grep`, running tests).
 - Accessibility: labels on inputs, alt text, buttons are `<button>`, keyboard reachable.
 - Responsive (`.claude/rules/responsive.md`): no fixed container widths or `100vh` overlays,
   flex/grid children can shrink, tables and long text cannot push the page sideways, touch
-  targets ≥ 44 px, hover actions also work by tap/focus, inputs ≥ 16 px on mobile. A UI change
-  with no responsive check at 320/768/1440 in the evidence is a **major** finding.
+  targets ≥ 44 px, hover actions also work by tap/focus, inputs ≥ 16 px on mobile. Problems
+  you can see in the code are findings. A responsive check at 320/768/1440 that **failed** in
+  the evidence is a **major** finding; one that is **missing** is a Risk `not shown`.
 
 **Backend (Node / Spring Boot / FastAPI)**
 - Request validation (zod, Bean Validation `@Valid`, Pydantic) on every new input.

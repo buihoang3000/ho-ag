@@ -3,6 +3,34 @@
 Versions follow SemVer: patch = fix in existing behavior, minor = new skill/agent/rule,
 major = change that needs action in installed repos.
 
+## 0.8.2 — 2026-12-11
+
+### Fixed
+- `/pr` contradicted the review → fix loop added in 0.8.0: it stopped on any open major, so a
+  major the user had accepted ("Accept the risk") still blocked the PR and the option was
+  useless. Now: a blocker stops; a major accepted in this session goes on and is listed in the
+  PR under Risks as `accepted major` with the reason; a major with no decision in this session
+  (e.g. `/pr` in a new session) is asked about — fix / accept with a reason / stop — never
+  assumed. The PR's Review line counts fixed / accepted / later.
+- `/ho-review` could not see the conversation (it runs in its own context) but was told to take
+  the task and the evidence from it: every UI change got a major "no responsive evidence",
+  coverage the same, and scope findings had no task to judge against. The caller now passes
+  `task: | spec: | evidence:` (`$ARGUMENTS`, `argument-hint`); without a task the reviewer infers
+  it and caps scope findings at minor; missing evidence is a Risk `not shown`, not a finding.
+  The reviewer runs `diff-coverage` itself when a coverage report exists.
+- `/ho-review` ignored new files not yet added to git; it now reads them in full.
+- `/pr` stopped on a diff-coverage shortfall the user had accepted (the same contradiction as
+  for majors). Failing lint/typecheck/tests/build still stop; an accepted coverage shortfall
+  goes into the PR under Risks with the numbers; no decision yet → ask.
+- Accepting a risk that the verify-gate checks (e.g. coverage) left the gate blocking every
+  turn with no explanation. Claude now says so and gives the exact line for the user to change
+  in `.claude/verify-commands`.
+- Specs were never set to `Status: implemented` since `/delegate-agy` was removed in 0.3.0.
+  `CLAUDE.md` §4 now sets it at the end of the task, or adds `Pending: AC<n>` lines.
+- The `/pr` issue was found by `/ho-review` in a project, where a local patch to `.claude/skills/pr/SKILL.md` had
+  been overwritten by the 0.8.1 install (kept as `.bak`). Fix ho-ag itself, not the installed
+  copy: the installer replaces installed files on every update.
+
 ## 0.8.1 — 2026-12-11
 
 Four bugs `/ho-review` found in ho-ag's own tooling, each reproduced before the fix.

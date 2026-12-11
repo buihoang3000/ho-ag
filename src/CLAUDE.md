@@ -39,7 +39,10 @@ Implement, then Verify.
   desktop and checked at each width in `.claude/rules/responsive.md`. Read exit codes as `<cmd> > log 2>&1; echo
   "exit=$?"`, never through a pipe (the user's shell is zsh, where `PIPESTATUS` is empty).
 - Review: for non-trivial changes, run `/ho-review` so a fresh context checks the diff, then
-  go through its findings with the user (review → fix loop below) before the final report. Claude Code's built-in `/code-review` is a
+  go through its findings with the user (review → fix loop below) before the final report.
+  It cannot see this conversation, so pass what it needs:
+  `/ho-review task: <one line> | spec: <docs/specs/… or none> | evidence: <the /verify results:
+  each command and result, diff coverage line, responsive widths, Not run items>`. Claude Code's built-in `/code-review` is a
   different, general review: it does not check spec sync, coverage or responsive UI, so it
   does not replace `/ho-review`.
 
@@ -57,6 +60,10 @@ Before you stop, every finding and risk that can be fixed here goes to the user 
    - **Later** — it goes under **Notes** in the report as a follow-up.
    A blocker gets no "accept" option: if the user still declines the fix (by typing it), say
    the task is not done while it stands.
+   When the user accepts a risk that a verify-gate command checks (e.g. diff coverage while
+   `.claude/verify-commands` runs `diff-coverage.mjs`), say right away that the gate will keep
+   blocking the end of each turn, and give the exact line for the user to change in that file
+   (e.g. `--min 70`, or `--exclude '<regex>'` for the files in question). You cannot edit it.
 3. **Fix** what the user chose, run `/verify`, then `/ho-review` again in a fresh context —
    a fix can introduce new findings.
 4. **Repeat** with what is new or still open. From the second round also offer **Stop here**.
@@ -92,6 +99,13 @@ Specs live in `docs/specs/`. A change that alters behavior a spec describes (acc
 criteria, user flow, API, data model, edge cases, `## Files`) updates that spec in the same
 change. If the spec is wrong or unclear, fix or ask about the spec first, then the code.
 `/ho-review` flags any drift between the two.
+
+At the end of the task, update the spec's status line (part of the same change):
+- every AC verified where it runs → `Status: implemented`;
+- an AC that needs an outside system (CI, GitHub, a deploy) → keep `approved` and add
+  `Pending: AC<n> — check on <system>` under it; the next task that sees it checked there
+  sets `implemented`.
+Name the spec and its new status in the report.
 
 ## 5. Scope
 

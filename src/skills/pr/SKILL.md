@@ -24,11 +24,25 @@ Read exit codes as `<cmd> > /tmp/pr-check.log 2>&1; echo "exit=$?"`, never throu
    Otherwise stop and suggest a branch name.
 5. **Everything is committed**: `git status --porcelain` is empty. Otherwise stop: "run
    `/commit` first" (you cannot start `/commit` yourself).
-6. **Verified on this exact commit**: `/verify` ran green in this session after the last
-   change. If not, run `/verify` now. A failing layer stops the skill. A `Not run` layer is
-   allowed but goes into the PR and makes it a draft.
-7. **Reviewed**: `/ho-review` ran on this diff with no blocker or major finding left. If
-   it has not run, run it now; open blockers or majors stop the skill.
+6. **Verified on this exact commit**: `/verify` ran in this session after the last change. If
+   not, run `/verify` now. Then:
+   - lint, typecheck, tests or build **failing** → stop: these are defects, they cannot be
+     accepted;
+   - **diff coverage below the minimum** is a threshold, not a defect: if the user accepted it
+     in this session ("Accept the risk"), go on and list it in the PR under **Risks** with the
+     numbers (e.g. `accepted: diff coverage 72% < 80% — <reason>`); with no decision yet, ask
+     the user: add tests now (recommended) / accept with a reason / stop;
+   - a `Not run` layer is allowed but goes into the PR and makes it a draft.
+7. **Reviewed**: `/ho-review` ran on this diff (if not, run it now, passing `task:`, `spec:`
+   and the `evidence:` from step 6 — it cannot see this conversation), and each finding was
+   handled in the review → fix loop of `CLAUDE.md`:
+   - **blocker** left → stop: a blocker cannot be accepted;
+   - **major** the user accepted in this session ("Accept the risk") → go on; it goes into the
+     PR under **Risks**, marked `accepted major`, with the user's reason;
+   - **major** with no decision in this session (e.g. `/pr` runs in a new session) → ask the
+     user with AskUserQuestion: fix it now (recommended) / accept the risk (give a reason) /
+     stop. Never treat silence as acceptance;
+   - minors and risks the user accepted → **Risks**; findings chosen as "Later" → **Notes**.
 8. **Existing PR**: `gh pr view --json number,url,state,isDraft` for this branch.
    - open → you will push and update it (step 4);
    - merged or closed → stop and ask the user (new branch, or reopen);
@@ -76,14 +90,15 @@ results. Leave out a section that does not apply and say why in one line.
 - Not run: <layer> — <reason>
 
 ## Review
-`/ho-review`: approve — <n> minor findings left: <one line each, or "none">
+`/ho-review`: <approve | needs changes> — fixed: <n> · accepted: <n> (see Risks) · later: <n> (see Notes)
 
 ## Pending
 - AC2 — check on CI
 - <anything the user must check by hand>
 
 ## Risks
-- <migrations on existing data, breaking changes, accepted risks with the reason>
+- accepted major — <finding, path:line> — <the user's reason>
+- <migrations on existing data, breaking changes, other accepted risks with the reason>
 
 ## Notes
 - <follow-ups, things reviewers should know>
