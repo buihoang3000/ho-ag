@@ -1,5 +1,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { runHook, bash, gitRepo } from './helpers.mjs';
 
 // On feat/x (so a bare `git push` is allowed), with tracked source and an ignored scratch folder.
@@ -209,6 +211,36 @@ describe('guard layer survives recursive delete when .claude/ is git-ignored', (
   ]) {
     test(`${expected}: ${command}`, () => {
       assert.equal(runHook('bash-guard', bash(command), ignored).code, expected === 'block' ? 2 : 0);
+    });
+  }
+});
+
+describe('git stash cannot take an uncommitted guard layer off the disk', () => {
+  // first install of ho-ag, not committed yet: .claude/ is untracked
+  const fresh = gitRepo({ files: { 'src/app.ts': 'x\n' } });
+  mkdirSync(path.join(fresh, '.claude/hooks'), { recursive: true });
+  writeFileSync(path.join(fresh, '.claude/hooks/bash-guard.mjs'), 'x\n');
+  // .claude/ ignored and not committed: only --all reaches it
+  const ignored = gitRepo({ files: { '.gitignore': '.claude/\n', 'src/app.ts': 'x\n' } });
+  mkdirSync(path.join(ignored, '.claude/hooks'), { recursive: true });
+  writeFileSync(path.join(ignored, '.claude/hooks/bash-guard.mjs'), 'x\n');
+  // guard layer committed and clean
+  const committed = gitRepo({ files: { '.claude/hooks/bash-guard.mjs': 'x\n', 'src/app.ts': 'x\n' } });
+
+  for (const [dir, label, command, expected] of [
+    [fresh, 'untracked guard', 'git stash -u', 'block'],
+    [fresh, 'untracked guard', 'git stash push --include-untracked -m wip', 'block'],
+    [fresh, 'untracked guard', 'git stash --all', 'block'],
+    [fresh, 'untracked guard', 'git stash', 'allow'],          // keeps untracked files; permission prompt asks
+    [fresh, 'untracked guard', 'git stash list', 'allow'],
+    [fresh, 'untracked guard', 'git stash pop', 'allow'],
+    [ignored, 'ignored guard', 'git stash -u', 'allow'],       // -u skips ignored files
+    [ignored, 'ignored guard', 'git stash -a', 'block'],
+    [committed, 'committed guard', 'git stash -u', 'allow'],
+    [committed, 'committed guard', 'git stash --all', 'allow'],
+  ]) {
+    test(`${expected}: ${command} (${label})`, () => {
+      assert.equal(runHook('bash-guard', bash(command), dir).code, expected === 'block' ? 2 : 0);
     });
   }
 });

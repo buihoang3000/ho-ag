@@ -156,6 +156,19 @@ function currentBranch() {
   } catch { return ''; }
 }
 
+// Guard-layer files that `git stash` would take away: modified or untracked ones, plus ignored
+// ones when `--all` is used (an uncommitted first install of ho-ag lives entirely there).
+function guardFilesAtRisk(includeIgnored) {
+  try {
+    const args = ['status', '--porcelain=v1', '-z', '--untracked-files=all'];
+    if (includeIgnored) args.push('--ignored');
+    const out = execFileSync('git', [...args, '--', '.claude'], {
+      cwd: projectDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    return out.split('\0').filter(Boolean).map((l) => l.slice(3)).filter((p) => isGuardTarget(p));
+  } catch { return []; }
+}
+
 function gitIgnored(absPath) {
   try {
     execFileSync('git', ['check-ignore', '-q', absPath], { cwd: projectDir, stdio: 'ignore' });
@@ -291,6 +304,22 @@ function checkSegment(seg, next, heredocBodies, depth) {
       block(`\`git ${sub} .\` discards uncommitted changes.`);
     }
     if (sub === 'stash' && plain.some((w) => w.v === 'drop' || w.v === 'clear')) block('`git stash drop/clear` deletes stashed work.');
+    // `git stash -u/-a` also takes untracked (and with -a ignored) files off the disk. When the
+    // guard layer is not committed yet, that removes it until `git stash pop`. Plain
+    // `git stash` keeps untracked files and restores the committed guard, so it is left to the
+    // permission prompt.
+    if (sub === 'stash' && !plain.some((w) => ['list', 'show', 'pop', 'apply', 'branch', 'drop', 'clear'].includes(w.v))) {
+      const all = hasShort(flags, 'a') || flags.includes('--all');
+      const untracked = all || hasShort(flags, 'u') || flags.includes('--include-untracked');
+      if (untracked) {
+        const atRisk = guardFilesAtRisk(all);
+        if (atRisk.length) {
+          block(`\`git stash ${all ? '--all' : '-u'}\` would take the guard layer off the disk ` +
+            `(${atRisk.slice(0, 3).join(', ')}${atRisk.length > 3 ? ', …' : ''} not committed). ` +
+            'Commit the ho-ag install first, or stash without -u/-a.');
+        }
+      }
+    }
   }
 
   // 6. Docker commands that destroy volumes.

@@ -3,6 +3,17 @@
 Versions follow SemVer: patch = fix in existing behavior, minor = new skill/agent/rule,
 major = change that needs action in installed repos.
 
+## 0.8.5 — 2026-12-11
+
+### Fixed (security)
+- `git stash -u` / `--include-untracked` (and `-a` / `--all`, which also takes ignored files)
+  removed an uncommitted guard layer from the disk until `git stash pop` — e.g. right after a
+  first install of ho-ag. `bash-guard` now blocks them while guard-layer files are modified or
+  untracked (or ignored, for `--all`), and says to commit the ho-ag install first. Plain
+  `git stash` stays allowed by the hook: it keeps untracked files, the committed guard stays
+  active, and the permission prompt still asks (it is not in the allow list). Raised as a
+  question by `/ho-review`'s `## ho-ag (upstream)` section in a project.
+
 ## 0.8.4 — 2026-12-11
 
 ### Changed
