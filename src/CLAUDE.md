@@ -63,7 +63,8 @@ Before you stop, every finding and risk that can be fixed here goes to the user 
    When the user accepts a risk that a verify-gate command checks (e.g. diff coverage while
    `.claude/verify-commands` runs `diff-coverage.mjs`), say right away that the gate will keep
    blocking the end of each turn, and give the exact line for the user to change in that file
-   (e.g. `--min 70`, or `--exclude '<regex>'` for the files in question). You cannot edit it.
+   (e.g. `--min 70`), or the lines for the user to add to `.claude/coverage-exclude` for the
+   files in question. You cannot edit either file.
 3. **Fix** what the user chose, run `/verify`, then `/ho-review` again in a fresh context —
    a fix can introduce new findings.
 4. **Repeat** with what is new or still open. From the second round also offer **Stop here**.

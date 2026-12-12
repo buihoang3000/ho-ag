@@ -16,8 +16,9 @@
 //          must not pass. Fix: test it, or include it in the coverage config (Vitest
 //          `coverage.include`, Jest `collectCoverageFrom`, coverage.py `source`) so it is
 //          measured. A file with no runtime code (types only) is then reported with zero
-//          executable lines and passes. Files that are deliberately not measured (generated
-//          code) can be left out with --exclude <regex> (matched against the repo path).
+//          executable lines and passes. Files unit tests cannot reach (DB seed, generated
+//          code) go in `.claude/coverage-exclude`, which the user writes. --exclude <regex>
+//          (matched against the repo path) is for CI pipelines that call the script directly.
 // Exit:    0 = at or above --min and nothing unmeasured (or nothing to measure),
 //          1 = below --min or a changed file is not measured, 2 = usage error.
 import { readFileSync, existsSync } from 'node:fs';
@@ -254,7 +255,8 @@ if (notMeasured.length) {
   console.log(`FAIL — ${notMeasured.length} changed source file(s) not in the coverage report (no test loads them, or the coverage config leaves them out):`);
   for (const f of notMeasured) console.log(`  ${f}`);
   console.log('Fix: add tests that exercise them, or include them in the coverage config so they are measured ' +
-    '(Vitest coverage.include, Jest collectCoverageFrom, coverage.py source). Generated files: --exclude <regex>.');
+    '(Vitest coverage.include, Jest collectCoverageFrom, coverage.py source). Files unit tests cannot reach ' +
+    '(DB seed, generated code): ask the user to add a glob to .claude/coverage-exclude.');
 }
 if (excludedByUser.size) {
   console.log('Excluded by .claude/coverage-exclude:');

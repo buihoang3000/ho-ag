@@ -167,8 +167,6 @@ function currentBranch() {
 // ones when `--all` is used (an uncommitted first install of ho-ag lives entirely there).
 // `untracked`: include untracked files; `ignored`: include ignored files too. Tracked files with
 // uncommitted changes (e.g. an ho-ag update not committed yet) are always included.
-// `untracked`: include untracked files; `ignored`: include ignored files too. Tracked files with
-// uncommitted changes (e.g. an ho-ag update not committed yet) are always included.
 // Values of an option that takes one: `-t DIR`, `-tDIR`, `-rt DIR` (last in a cluster),
 // `--target-directory DIR`, `--target-directory=DIR`. Stops at `--`.
 function optValues(args, short, long) {
@@ -458,8 +456,20 @@ function checkSegment(seg, next, heredocBodies, depth) {
   if (touches && (bin === 'sed' || bin === 'perl') && (hasShort(flags, 'i') || flags.some((f) => f.startsWith('--in-place')))) {
     guardBlock(`in-place edit of the guard layer with ${bin}`);
   }
-  if (['cp', 'mv', 'ln', 'install', 'rsync'].includes(bin) && pathArgs.length && gTarget(pathArgs[pathArgs.length - 1])) {
+  // GNU `-t DIR` / `--target-directory=DIR` names the destination first; every other path is
+  // then a source (rsync's -t means "keep times", so it is not one of them).
+  const targetDirs = ['cp', 'mv', 'ln', 'install'].includes(bin) ? optValues(args, 't', 'target-directory') : [];
+  if (targetDirs.some(gTarget)) guardBlock(`\`${bin} -t\` into the guard layer`);
+  if (!targetDirs.length && ['cp', 'mv', 'ln', 'install', 'rsync'].includes(bin) && pathArgs.length &&
+      gTarget(pathArgs[pathArgs.length - 1])) {
     guardBlock(`\`${bin}\` into the guard layer`);
+  }
+  // Unpacking an archive: the destination is -C/--directory (tar) or -d (unzip), else the cwd.
+  const tarExtract = bin === 'tar' && (hasShort(flags, 'x') || flags.includes('--extract') || flags.includes('--get') ||
+    /^[A-Za-z]*x[A-Za-z]*$/.test(args[0]?.v ?? ''));
+  if (tarExtract || bin === 'unzip') {
+    const dests = bin === 'tar' ? optValues(args, 'C', 'directory') : optValues(args, 'd', null);
+    if ((dests.length ? dests : ['.']).some(gTarget)) guardBlock(`unpacking an archive into the guard layer with ${bin}`);
   }
   if (bin === 'mv' && touches) guardBlock('moving or renaming the guard layer (it would stop loading)');
   if (bin === 'find' && touches && args.some((w) => ['-delete', '-exec', '-execdir', '-ok', '-okdir'].includes(w.v))) {

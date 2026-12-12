@@ -197,6 +197,17 @@ describe('diff-coverage', () => {
     assert.equal(run(dir, '--min', '80', 'coverage/lcov.info').status, 2);
   });
 
+  test('the hint for unmeasured files points to .claude/coverage-exclude, not --exclude', () => {
+    const dir = repo();
+    write(dir, 'src/b.ts', lines(3));
+    write(dir, 'coverage/lcov.info', lcov('src/a.ts', { 3: 1, 4: 1, 5: 1, 6: 1 }));
+    const r = run(dir, '--report', 'coverage/lcov.info');
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /not in the coverage report/);
+    assert.match(r.stdout, /ask the user to add a glob to \.claude\/coverage-exclude/);
+    assert.doesNotMatch(r.stdout, /--exclude/);
+  });
+
   test('.claude/coverage-exclude leaves files out and says which', () => {
     const dir = gitRepo({ branch: 'main', files: { 'apps/api/src/a.ts': lines(3) } });
     execFileSync('git', ['checkout', '-q', '-b', 'feat/x'], { cwd: dir });

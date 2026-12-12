@@ -3,6 +3,27 @@
 Versions follow SemVer: patch = fix in existing behavior, minor = new skill/agent/rule,
 major = change that needs action in installed repos.
 
+## 0.11.2 — 2026-12-12
+
+### Fixed (security)
+- `cp`/`ln`/`install`/`mv -t DIR` and `--target-directory[=]DIR` (GNU coreutils: Linux, WSL,
+  CI) named the destination first, but the guard only looked at the last argument, so
+  `cp -t .claude/hooks evil.mjs` went through. The guard now reads the `-t` value (also inside a
+  cluster such as `-rt`) as the destination, and with `-t` treats the last argument as a source
+  — copying the guard *out* with `-t` stays allowed. `rsync -t` (keep times) is not affected.
+- Unpacking an archive into the guard layer was not checked: `tar -x … -C .claude`,
+  `--directory=`, `unzip … -d .claude/hooks`, or either one with the cwd inside `.claude`. Now
+  blocked. Creating or listing archives (`tar -c`, `tar -t`, `unzip -l`) is unchanged.
+
+### Changed
+- `CLAUDE.md` (review → fix loop) said to offer `--exclude '<regex>'` for a gate that checks
+  coverage, while the "Ask before" section says never to use `--exclude` and to give lines for
+  `.claude/coverage-exclude`. Both now say `.claude/coverage-exclude`.
+- `diff-coverage.mjs`: the hint for changed files missing from the report said
+  `Generated files: --exclude <regex>`, pointing the agent at the flag it must not use. It now
+  says to ask the user to add a glob to `.claude/coverage-exclude`; `--exclude` stays in the
+  usage line, for CI. Reported by `/ho-review` upstream.
+
 ## 0.11.1 — 2026-12-12
 
 ### Fixed (security)

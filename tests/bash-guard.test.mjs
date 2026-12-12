@@ -287,6 +287,40 @@ describe('relative paths after cd, and git global options, cannot get around the
   }
 });
 
+describe('copy targets given first and archive destinations are checked', () => {
+  const repo = gitRepo({ files: { '.claude/hooks/bash-guard.mjs': 'x\n', 'src/a.ts': 'x\n' } });
+  for (const [command, expected] of [
+    ['cp -t .claude/hooks evil.mjs', 'block'],
+    ['cp -rt .claude/scripts a b', 'block'],
+    ['cp --target-directory=.claude/hooks evil.mjs', 'block'],
+    ['cp --target-directory .claude evil.mjs', 'block'],
+    ['install -t .claude/scripts evil.mjs', 'block'],
+    ['install -m 755 -t.claude/hooks evil.mjs', 'block'],
+    ['ln -st .claude/hooks /tmp/evil.mjs', 'block'],
+    ['cd .claude && cp -t hooks /tmp/evil.mjs', 'block'],
+    ['cp -t /tmp/out .claude/hooks/bash-guard.mjs', 'allow'],   // copying the guard out is fine
+    ['install -t dist build/app.js', 'allow'],
+    ['rsync -t a.txt b.txt', 'allow'],                         // rsync -t = keep times
+    ['tar -xf evil.tar -C .claude', 'block'],
+    ['tar xzf evil.tgz -C .claude/hooks', 'block'],
+    ['tar -x -f evil.tar --directory=.claude/scripts', 'block'],
+    ['tar --extract -f evil.tar --directory .claude', 'block'],
+    ['cd .claude/hooks && tar -xf /tmp/evil.tar', 'block'],
+    ['unzip evil.zip -d .claude/hooks', 'block'],
+    ['unzip -o evil.zip -d.claude', 'block'],
+    ['cd .claude && unzip /tmp/evil.zip', 'block'],
+    ['tar -xf deps.tar -C vendor', 'allow'],
+    ['tar -cf /tmp/claude.tar -C .claude .', 'allow'],          // archiving the guard is a read
+    ['tar -tf evil.tar', 'allow'],
+    ['unzip -l evil.zip', 'allow'],
+    ['unzip site.zip -d public', 'allow'],
+  ]) {
+    test(`${expected}: ${command}`, () => {
+      assert.equal(runHook('bash-guard', bash(command), repo).code, expected === 'block' ? 2 : 0);
+    });
+  }
+});
+
 describe('stash and reset cannot roll back an uncommitted guard-layer update', () => {
   // ho-ag committed, then updated on disk but not committed yet
   const updated = gitRepo({ files: { '.claude/hooks/bash-guard.mjs': 'old\n', 'src/a.ts': 'x\n' } });
