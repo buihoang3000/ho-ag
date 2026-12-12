@@ -3,6 +3,18 @@
 Versions follow SemVer: patch = fix in existing behavior, minor = new skill/agent/rule,
 major = change that needs action in installed repos.
 
+## 0.11.1 — 2026-12-12
+
+### Fixed (security)
+- Plain `git stash` and `git reset --hard` while the guard layer has uncommitted changes —
+  typically right after updating ho-ag — put the **older committed guard** back: the one with
+  holes already fixed, and maybe a `settings.json` without the gate. Until `git stash pop` (or
+  for good, with reset) the agent ran under it. `bash-guard` now blocks `git stash` (also
+  `push`, `-u`, `-a`) and `git reset --hard`/`--merge` while guard-layer files have uncommitted
+  changes, and says to commit the ho-ag update first. `git stash push -- <paths>` that leave
+  `.claude/` alone, and both commands on a committed guard, are unchanged. Asked as a question
+  by `/ho-review` upstream.
+
 ## 0.11.0 — 2026-12-12
 
 ### Added

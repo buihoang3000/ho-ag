@@ -165,16 +165,41 @@ function currentBranch() {
 
 // Guard-layer files that `git stash` would take away: modified or untracked ones, plus ignored
 // ones when `--all` is used (an uncommitted first install of ho-ag lives entirely there).
-function guardFilesAtRisk(includeIgnored) {
+// `untracked`: include untracked files; `ignored`: include ignored files too. Tracked files with
+// uncommitted changes (e.g. an ho-ag update not committed yet) are always included.
+// `untracked`: include untracked files; `ignored`: include ignored files too. Tracked files with
+// uncommitted changes (e.g. an ho-ag update not committed yet) are always included.
+// Values of an option that takes one: `-t DIR`, `-tDIR`, `-rt DIR` (last in a cluster),
+// `--target-directory DIR`, `--target-directory=DIR`. Stops at `--`.
+function optValues(args, short, long) {
+  const out = [];
+  for (let i = 0; i < args.length; i++) {
+    const v = args[i].v;
+    if (v === '--') break;
+    if (long && v === `--${long}`) { if (args[i + 1]) out.push(args[++i].v); continue; }
+    if (long && v.startsWith(`--${long}=`)) { out.push(v.slice(long.length + 3)); continue; }
+    if (v.startsWith('-') && !v.startsWith('--')) {
+      const k = v.indexOf(short, 1);
+      if (k < 0) continue;
+      if (k === v.length - 1) { if (args[i + 1]) out.push(args[++i].v); } else out.push(v.slice(k + 1));
+    }
+  }
+  return out;
+}
+
+function guardFilesAtRisk({ untracked = false, ignored = false } = {}) {
   try {
     const args = ['status', '--porcelain=v1', '-z', '--untracked-files=all'];
-    if (includeIgnored) args.push('--ignored');
+    if (ignored) args.push('--ignored');
     const out = execFileSync('git', [...args, '--', '.claude'], {
       cwd: projectDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
     });
-    return out.split('\0').filter(Boolean).map((l) => l.slice(3)).filter((p) => isGuardTarget(p));
+    return out.split('\0').filter(Boolean)
+      .filter((l) => (l.startsWith('??') ? untracked : l.startsWith('!!') ? ignored : true))
+      .map((l) => l.slice(3)).filter((p) => isGuardTarget(p));
   } catch { return []; }
 }
+const listed = (files) => `${files.slice(0, 3).join(', ')}${files.length > 3 ? ', …' : ''}`;
 
 function gitIgnored(absPath) {
   try {
@@ -358,20 +383,33 @@ function checkSegment(seg, next, heredocBodies, depth) {
       block(`\`git ${sub} .\` discards uncommitted changes.`);
     }
     if (sub === 'stash' && plain.some((w) => w.v === 'drop' || w.v === 'clear')) block('`git stash drop/clear` deletes stashed work.');
-    // `git stash -u/-a` also takes untracked (and with -a ignored) files off the disk. When the
-    // guard layer is not committed yet, that removes it until `git stash pop`. Plain
-    // `git stash` keeps untracked files and restores the committed guard, so it is left to the
-    // permission prompt.
+    // Stashing or resetting while the guard layer has uncommitted changes takes it off the disk
+    // or back to the last committed ho-ag — an older guard with fixed holes, maybe no gate — until
+    // `git stash pop` (or for good, with reset --hard). Typical moment: right after updating ho-ag.
+    //   plain `git stash`: tracked guard files with changes; `-u`: also untracked; `-a`: also
+    //   ignored. A `git stash push -- <paths>` that leaves .claude alone is fine.
     if (sub === 'stash' && !plain.some((w) => ['list', 'show', 'pop', 'apply', 'branch', 'drop', 'clear'].includes(w.v))) {
       const all = hasShort(flags, 'a') || flags.includes('--all');
       const untracked = all || hasShort(flags, 'u') || flags.includes('--include-untracked');
-      if (untracked) {
-        const atRisk = guardFilesAtRisk(all);
-        if (atRisk.length) {
-          block(`\`git stash ${all ? '--all' : '-u'}\` would take the guard layer off the disk ` +
-            `(${atRisk.slice(0, 3).join(', ')}${atRisk.length > 3 ? ', …' : ''} not committed). ` +
-            'Commit the ho-ag install first, or stash without -u/-a.');
-        }
+      const dd = args.findIndex((w) => w.v === '--');
+      const pathspec = dd >= 0 ? args.slice(dd + 1).map((w) => w.v) : null;
+      const reachesGuard = !pathspec || pathspec.some((p) => {
+        const h = here(p);
+        return h === '.' || h === '.claude' || h.startsWith('.claude/') || gTarget(p);
+      });
+      const atRisk = reachesGuard ? guardFilesAtRisk({ untracked, ignored: all }) : [];
+      if (atRisk.length) {
+        block(`\`git stash${all ? ' --all' : untracked ? ' -u' : ''}\` would take the guard layer back to ` +
+          `the last committed version or off the disk (${listed(atRisk)} not committed). Commit the ` +
+          'ho-ag install or update first, or stash only other paths (`git stash push -- <paths>`).');
+      }
+    }
+    if (sub === 'reset' && (flags.includes('--hard') || flags.includes('--merge'))) {
+      const atRisk = guardFilesAtRisk();
+      if (atRisk.length) {
+        block(`\`git reset ${flags.includes('--hard') ? '--hard' : '--merge'}\` would throw away the uncommitted ` +
+          `guard layer (${listed(atRisk)}) and put the older committed one back. Commit the ho-ag ` +
+          'install or update first.');
       }
     }
   }

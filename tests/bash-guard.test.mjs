@@ -287,6 +287,31 @@ describe('relative paths after cd, and git global options, cannot get around the
   }
 });
 
+describe('stash and reset cannot roll back an uncommitted guard-layer update', () => {
+  // ho-ag committed, then updated on disk but not committed yet
+  const updated = gitRepo({ files: { '.claude/hooks/bash-guard.mjs': 'old\n', 'src/a.ts': 'x\n' } });
+  writeFileSync(path.join(updated, '.claude/hooks/bash-guard.mjs'), 'new\n');
+  writeFileSync(path.join(updated, 'src/a.ts'), 'work\n');
+  const clean = gitRepo({ files: { '.claude/hooks/bash-guard.mjs': 'x\n', 'src/a.ts': 'x\n' } });
+  writeFileSync(path.join(clean, 'src/a.ts'), 'work\n');
+  for (const [dir, label, command, expected] of [
+    [updated, 'guard updated, not committed', 'git stash', 'block'],
+    [updated, 'guard updated, not committed', 'git -C . stash', 'block'],
+    [updated, 'guard updated, not committed', 'git stash push -m wip', 'block'],
+    [updated, 'guard updated, not committed', 'git stash push -- .', 'block'],
+    [updated, 'guard updated, not committed', 'git reset --hard', 'block'],
+    [updated, 'guard updated, not committed', 'git reset --hard HEAD', 'block'],
+    [updated, 'guard updated, not committed', 'git stash push -- src/a.ts', 'allow'],
+    [updated, 'guard updated, not committed', 'git reset --soft HEAD~1', 'allow'],
+    [clean, 'guard committed', 'git stash', 'allow'],
+    [clean, 'guard committed', 'git reset --hard', 'allow'],   // still asked by the permission rule
+  ]) {
+    test(`${expected}: ${command} (${label})`, () => {
+      assert.equal(runHook('bash-guard', bash(command), dir).code, expected === 'block' ? 2 : 0);
+    });
+  }
+});
+
 describe('bare git push depends on the current branch', () => {
   test('block on main with commits', () => {
     assert.equal(runHook('bash-guard', bash('git push'), gitRepo({ branch: 'main' })).code, 2);
