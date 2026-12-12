@@ -69,8 +69,9 @@ How to write a test once you are in a test file. When to write which test is in 
   monorepo pass every package's report (`--report apps/*/coverage/lcov.info`).
   A changed source file that no test loads fails the check ("not in the coverage report").
   Configure coverage to include all source files (Vitest `coverage.include`, Jest
-  `collectCoverageFrom`, coverage.py `source`) so such files are measured; leave generated
-  code out with `--exclude <regex>`.
+  `collectCoverageFrom`, coverage.py `source`) so such files are measured. Files unit tests
+  cannot reach (a DB seed, generated code) are listed by the **user** in
+  `.claude/coverage-exclude`, one glob per line; the script prints every file it left out.
 - Whole project: follow the threshold in the project's own config (Vitest/Jest
   `coverageThreshold`, JaCoCo `check`, `--cov-fail-under`). Never lower it. If the project has
   none and is already at or above 80%, propose setting 80%; if it is below, propose the current

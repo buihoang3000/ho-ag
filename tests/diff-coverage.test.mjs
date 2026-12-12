@@ -197,6 +197,22 @@ describe('diff-coverage', () => {
     assert.equal(run(dir, '--min', '80', 'coverage/lcov.info').status, 2);
   });
 
+  test('.claude/coverage-exclude leaves files out and says which', () => {
+    const dir = gitRepo({ branch: 'main', files: { 'apps/api/src/a.ts': lines(3) } });
+    execFileSync('git', ['checkout', '-q', '-b', 'feat/x'], { cwd: dir });
+    write(dir, 'apps/api/src/a.ts', lines(3).replace('x2', 'y2'));
+    write(dir, 'apps/api/prisma/seed.ts', lines(20));          // needs a DB: no unit test loads it
+    write(dir, 'apps/api/src/generated/client.ts', lines(50));
+    write(dir, 'apps/api/coverage/lcov.info', lcov('src/a.ts', { 1: 1, 2: 1, 3: 1 }));
+    assert.equal(run(dir, '--report', 'apps/api/coverage/lcov.info').status, 1, 'without the list: not measured → FAIL');
+    write(dir, '.claude/coverage-exclude', '# files unit tests cannot reach\n**/prisma/seed.ts\n**/generated/**\n');
+    const r = run(dir, '--report', 'apps/api/coverage/lcov.info');
+    assert.equal(r.status, 0, r.stdout);
+    assert.match(r.stdout, /Excluded by \.claude\/coverage-exclude:/);
+    assert.match(r.stdout, /apps\/api\/prisma\/seed\.ts  \(\*\*\/prisma\/seed\.ts\)/);
+    assert.match(r.stdout, /apps\/api\/src\/generated\/client\.ts/);
+  });
+
   test('a missing report is a usage error, not a pass', () => {
     const dir = repo();
     const r = run(dir, '--report', 'coverage/lcov.info');

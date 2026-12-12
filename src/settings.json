@@ -33,6 +33,7 @@
       "Edit(.claude/hooks/**)",
       "Edit(.claude/scripts/**)",
       "Edit(.claude/verify-commands)",
+      "Edit(.claude/coverage-exclude)",
       "Bash(agy*--dangerously-skip-permissions*)"
     ],
     "ask": [

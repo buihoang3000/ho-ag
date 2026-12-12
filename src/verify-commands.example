@@ -30,6 +30,12 @@
 #pnpm -r --if-present run test:coverage
 #node .claude/scripts/diff-coverage.mjs --report apps/*/coverage/lcov.info packages/*/coverage/lcov.info --min 80
 #
+# Files unit tests cannot reach (a DB seed, generated code): list them in
+# .claude/coverage-exclude, one glob per line (you write that file; Claude may only suggest
+# lines). For example:
+#   prisma/seed.ts
+#   src/generated/**
+#
 # --- Spring Boot ---------------------------------------------------------------------------
 #./mvnw -q verify
 #node .claude/scripts/diff-coverage.mjs --report target/site/jacoco/jacoco.xml --min 80

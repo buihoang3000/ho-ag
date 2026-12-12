@@ -14,6 +14,7 @@ const cases = [
   ['.claude/settings.json', true, false],
   ['.claude/settings.local.json', true, false],
   ['.claude/verify-commands', true, false],
+  ['.claude/coverage-exclude', true, false],
   ['apps/web/.claude/hooks/x.mjs', true, false],
   ['`.claude/settings.json`:', true, false],        // punctuation around the path
   ['.claude/verify-commands.example', false, false],

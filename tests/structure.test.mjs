@@ -47,7 +47,7 @@ describe('settings.json', () => {
     assert.ok(existsSync(path.join(SRC, 'hooks', 'verify-gate.mjs')));
   });
   test('the gate config and check scripts cannot be edited by the agent', () => {
-    for (const r of ['Edit(.claude/verify-commands)', 'Edit(.claude/scripts/**)']) {
+    for (const r of ['Edit(.claude/verify-commands)', 'Edit(.claude/coverage-exclude)', 'Edit(.claude/scripts/**)']) {
       assert.ok(settings.permissions.deny.includes(r), r);
     }
   });

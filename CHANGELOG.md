@@ -3,6 +3,22 @@
 Versions follow SemVer: patch = fix in existing behavior, minor = new skill/agent/rule,
 major = change that needs action in installed repos.
 
+## 0.11.0 — 2026-12-12
+
+### Added
+- **`.claude/coverage-exclude`**: one glob per line (`*`, `?`, `**`; a pattern without `/`
+  matches the file name anywhere) for files unit tests cannot reach, such as a DB seed or
+  generated code. `diff-coverage` reads it and prints every file it left out and why. The
+  file belongs to the user: the guard and a deny rule keep the agent from writing it, so it
+  cannot exclude an untested file to pass the 80% check; Claude may only suggest the line.
+  Asked by `/ho-review` upstream (`prisma/seed.ts` failing without a long `--exclude`).
+
+### Fixed (security)
+- `bash-guard` started from the project folder on every call, but Claude Code keeps the
+  shell's directory between Bash calls, so `cd .claude` in one call and
+  `echo {} > settings.json` in the next got through. It now starts from the `cwd` the hook
+  receives.
+
 ## 0.10.0 — 2026-12-12
 
 ### Removed

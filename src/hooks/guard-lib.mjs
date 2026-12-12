@@ -70,7 +70,7 @@ export function secretReason(rawPath) {
 //   checks run (e.g. diff coverage);
 //   single files under .claude/: settings and the verify-gate's command list.
 const GUARD_DIRS = ['hooks', 'scripts'];
-const GUARD_FILES = ['settings.json', 'settings.local.json', 'verify-commands'];
+const GUARD_FILES = ['settings.json', 'settings.local.json', 'verify-commands', 'coverage-exclude'];
 const dirs = GUARD_DIRS.join('|');
 const files = GUARD_FILES.map((f) => f.replace(/\./g, '\\.')).join('|');
 const GUARD_FILE_RE = new RegExp(String.raw`(^|/)\.claude/((${dirs})/|(${files})$)` +

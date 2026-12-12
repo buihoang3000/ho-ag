@@ -14,10 +14,14 @@ import {
   GUARD_SCOPE, GUARD_BASENAMES,
 } from './guard-lib.mjs';
 
-const cmd = readInput()?.tool_input?.command;
+const input = readInput();
+const cmd = input?.tool_input?.command;
 if (typeof cmd !== 'string' || cmd.trim() === '') process.exit(0);
 
 const projectDir = path.resolve(process.env.CLAUDE_PROJECT_DIR || process.cwd());
+// Claude Code keeps the shell's directory between Bash calls (`cd .claude` in one call, a write
+// in the next) and reports it in the hook input as `cwd`: start tracking from there.
+const startCwd = typeof input?.cwd === 'string' && input.cwd ? path.resolve(input.cwd) : projectDir;
 
 // ---------------------------------------------------------------------------------------
 // Parsing
@@ -182,7 +186,7 @@ function gitIgnored(absPath) {
 // ---- Working directory across a command line. `cd .claude && echo {} > settings.json` writes
 // .claude/settings.json: relative paths are resolved against the directory the earlier `cd`s
 // lead to. A `cd` the hook cannot follow (`cd "$DIR"`, `cd -`, popd) makes the directory unknown.
-let segCwd = projectDir;
+let segCwd = startCwd;
 let cwdKnown = true;
 const HOME = process.env.HOME || '';
 
@@ -443,7 +447,7 @@ function analyze(text, depth = 0) {
   }
   const segs = segmentsOf(withoutBodies);
   if (depth === 0) {
-    segCwd = projectDir;
+    segCwd = startCwd;
     cwdKnown = true;
   }
   for (let i = 0; i < segs.length; i++) {

@@ -257,6 +257,7 @@ describe('relative paths after cd, and git global options, cannot get around the
     ['cd .claude && echo {} > settings.json', 'block'],
     ['cd .claude/hooks && rm bash-guard.mjs', 'block'],
     ['cd .git && echo x > ho-ag-verify-gate.pass', 'block'],
+    ['echo "prisma/**" >> .claude/coverage-exclude', 'block'],
     ['cd .claude && sed -i s/a/b/ settings.json', 'block'],
     ['cd src && echo x > ../.claude/settings.json', 'block'],
     ['cd .claude; mv hooks hooks-off', 'block'],
@@ -297,6 +298,25 @@ describe('bare git push depends on the current branch', () => {
   test('allow on a feature branch', () => {
     assert.equal(runHook('bash-guard', bash('git push'), gitRepo({ branch: 'feat/y' })).code, 0);
   });
+});
+
+describe('the shell directory carried over from earlier Bash calls (hook input `cwd`)', () => {
+  const dir = gitRepo({ files: { 'src/a.ts': 'x\n', '.claude/hooks/bash-guard.mjs': 'x\n', '.claude/settings.json': '{}\n' } });
+  const at = (sub, command) => ({ ...bash(command), cwd: path.join(dir, sub) });
+  for (const [sub, command, expected] of [
+    ['.claude', 'echo {} > settings.json', 'block'],
+    ['.claude/hooks', 'rm bash-guard.mjs', 'block'],
+    ['.claude', 'mv hooks hooks-off', 'block'],
+    ['.git', 'echo x > ho-ag-verify-gate.pass', 'block'],
+    ['src', 'cat ../.env', 'block'],
+    ['src', 'echo x > out.txt', 'allow'],
+    ['src', 'rm -rf node_modules', 'allow'],
+    ['.claude', 'cat settings.json', 'allow'],
+  ]) {
+    test(`${expected}: ${command} (cwd ${sub})`, () => {
+      assert.equal(runHook('bash-guard', at(sub, command), dir).code, expected === 'block' ? 2 : 0);
+    });
+  }
 });
 
 describe('nested shells', () => {

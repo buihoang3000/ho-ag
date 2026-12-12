@@ -127,8 +127,12 @@ Name the spec and its new status in the report.
 Guard hooks in `.claude/hooks/` block dangerous commands and secret files. When one blocks,
 do not reshape the command to get past it: show the user the exact command and what it does,
 and let them run it. When the project has `.claude/verify-commands`, the verify-gate keeps you
-from finishing while those checks fail: fix the cause. You may not create or edit that file or
-`.claude/scripts/`; the user turns the gate on and chooses its commands.
+from finishing while those checks fail: fix the cause. You may not create or edit that file,
+`.claude/coverage-exclude` or `.claude/scripts/`; the user turns the gate on, chooses its
+commands and decides which files are left out of diff coverage. When a changed file truly
+cannot be unit tested (a DB seed, a one-off script), say why and give the exact line for the
+user to add to `.claude/coverage-exclude` (e.g. `prisma/seed.ts`); never use `--exclude` to get
+a check to pass.
 That file only feeds the gate. `/verify` does not depend on it: it finds the project's own
 commands (`package.json`, `pyproject.toml`, CI) and runs them either way. When the gate is off
 and worth turning on, give the user the exact lines to paste, e.g.

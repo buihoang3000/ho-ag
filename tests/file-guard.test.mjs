@@ -29,6 +29,7 @@ const cases = [
   ['allow', 'Read', { file_path: '/p/.claude/settings.json' }],
   ['allow', 'Edit', { file_path: '/p/.claude/skills/verify/SKILL.md' }],
   ['block', 'Write', { file_path: '/p/.claude/verify-commands' }],
+  ['block', 'Edit', { file_path: '/p/.claude/coverage-exclude' }],
   ['block', 'Edit', { file_path: '/p/.claude/scripts/diff-coverage.mjs' }],
   ['allow', 'Read', { file_path: '/p/.claude/verify-commands' }],
   ['block', 'Write', { file_path: '/p/.git/ho-ag-anything' }],

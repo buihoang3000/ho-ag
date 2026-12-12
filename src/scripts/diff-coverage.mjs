@@ -8,7 +8,9 @@
 // Base:    default is the merge-base with origin/HEAD, main or master; the diff includes
 //          committed changes since then, uncommitted changes and new untracked files.
 // Counted: lines the coverage report marks as executable, in changed source files.
-//          Not counted: tests, `.d.ts`, `*.config.*`, Storybook stories, `.claude/`.
+//          Not counted: tests, `.d.ts`, `*.config.*`, Storybook stories, `.claude/`, and the
+//          globs in `.claude/coverage-exclude` (one per line, `#` comments; written by the user
+//          only — the guard protects it — for files unit tests cannot reach, e.g. a DB seed).
 // Not measured: a changed source file the report does not list at all — no test loads it,
 //          or the coverage config leaves it out. This FAILS the check: an untested new file
 //          must not pass. Fix: test it, or include it in the coverage config (Vitest
@@ -85,7 +87,26 @@ const NOT_COUNTED = new RegExp([
   String.raw`(^|/)[^/]+\.config\.[^/]+$`, // next.config.mjs, vitest.config.ts, eslint.config.js, …
   String.raw`(^|/)\.(claude|storybook|husky)/`,
 ].join('|'));
-const counted = (f) => SOURCE.test(f) && !NOT_COUNTED.test(f) && !(exclude && exclude.test(f));
+// .claude/coverage-exclude: gitignore-like globs. `*` and `?` stay inside one folder, `**`
+// crosses folders, a pattern without `/` matches the file name anywhere.
+const globToRegExp = (g) => {
+  const body = g.replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*\*\//g, '\u0000').replace(/\*\*/g, '\u0001')
+    .replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]').replace(/\u0000/g, '(.*/)?').replace(/\u0001/g, '.*');
+  return new RegExp(g.includes('/') ? `^${body.replace(/^\//, '')}$` : `(^|/)${body}$`);
+};
+const excludeFile = path.join(root, '.claude', 'coverage-exclude');
+const userGlobs = existsSync(excludeFile)
+  ? readFileSync(excludeFile, 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
+  : [];
+const userExcludes = userGlobs.map((g) => [g, globToRegExp(g)]);
+const excludedByUser = new Set();
+const counted = (f) => {
+  if (!SOURCE.test(f) || NOT_COUNTED.test(f) || (exclude && exclude.test(f))) return false;
+  const hit = userExcludes.find(([, re]) => re.test(f));
+  if (hit) { excludedByUser.add(`${f}  (${hit[0]})`); return false; }
+  return true;
+};
 
 const changed = new Map(); // file -> Set(line)
 const add = (file, line) => { if (!changed.has(file)) changed.set(file, new Set()); changed.get(file).add(line); };
@@ -217,6 +238,7 @@ const ok = coverageOk && notMeasured.length === 0;
 
 if (total === 0 && notMeasured.length === 0) {
   console.log(`Diff coverage vs ${baseName}: no changed executable lines in the report — PASS`);
+  for (const f of [...excludedByUser].sort()) console.log(`  excluded by .claude/coverage-exclude: ${f}`);
   process.exit(0);
 }
 if (total > 0) {
@@ -233,6 +255,10 @@ if (notMeasured.length) {
   for (const f of notMeasured) console.log(`  ${f}`);
   console.log('Fix: add tests that exercise them, or include them in the coverage config so they are measured ' +
     '(Vitest coverage.include, Jest collectCoverageFrom, coverage.py source). Generated files: --exclude <regex>.');
+}
+if (excludedByUser.size) {
+  console.log('Excluded by .claude/coverage-exclude:');
+  for (const f of [...excludedByUser].sort()) console.log(`  ${f}`);
 }
 console.log(ok ? 'Result: PASS' : 'Result: FAIL');
 process.exit(ok ? 0 : 1);
