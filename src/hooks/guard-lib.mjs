@@ -73,11 +73,21 @@ const GUARD_DIRS = ['hooks', 'scripts'];
 const GUARD_FILES = ['settings.json', 'settings.local.json', 'verify-commands'];
 const dirs = GUARD_DIRS.join('|');
 const files = GUARD_FILES.map((f) => f.replace(/\./g, '\\.')).join('|');
-const GUARD_FILE_RE = new RegExp(String.raw`(^|/)\.claude/((${dirs})/|(${files})$)`);
+const GUARD_FILE_RE = new RegExp(String.raw`(^|/)\.claude/((${dirs})/|(${files})$)` +
+  // the verify-gate's own state: its green-run marker and its session files
+  String.raw`|(^|/)\.git/ho-ag-[\w.-]+$|(^|/)ho-ag-verify-gate(/|$)`);
 const GUARD_DIR_RE = new RegExp(String.raw`(^|/)\.claude(/(${dirs}))?/?$`);
 
+// File names that are only ever guard-layer files. Used when a `cd` went somewhere the hook
+// cannot know (`cd "$DIR"`): a relative write to one of these names is treated as a guard write.
+export const GUARD_BASENAMES = new Set([
+  ...GUARD_FILES, 'ho-ag-verify-gate.pass', 'ho-ag-manifest', 'ho-ag-version',
+  'bash-guard.mjs', 'file-guard.mjs', 'guard-lib.mjs', 'verify-gate.mjs', 'diff-coverage.mjs',
+]);
+
 // What the block messages name, so Claude reads the real scope of the guard.
-export const GUARD_SCOPE = [...GUARD_DIRS.map((d) => `.claude/${d}/`), ...GUARD_FILES.map((f) => `.claude/${f}`)].join(', ');
+export const GUARD_SCOPE = [...GUARD_DIRS.map((d) => `.claude/${d}/`), ...GUARD_FILES.map((f) => `.claude/${f}`),
+  '.git/ho-ag-*', 'the verify-gate state folder'].join(', ');
 
 // A file inside the guard layer (writing, moving or deleting it switches a guard off).
 export function isGuardFile(rawPath) {

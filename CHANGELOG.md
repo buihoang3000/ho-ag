@@ -3,6 +3,34 @@
 Versions follow SemVer: patch = fix in existing behavior, minor = new skill/agent/rule,
 major = change that needs action in installed repos.
 
+## 0.10.0 — 2026-12-12
+
+### Removed
+- **Experiment mode** (`/experiment`, added in 0.9.0). Reviewing it showed its risk sat in one
+  place — exempting `exp/` branches from the verify-gate (the exemption lasted a whole session,
+  survived deleted branch names, and depended on the hook seeing the `/experiment` prompt) —
+  for a feature not used yet. Removed: the skill, the `exp/` branch rules in `bash-guard`, the
+  gate exemption, the notes in `/commit` and `/pr`, and the `CLAUDE.md` section. The installer
+  removes `.claude/skills/experiment/SKILL.md` when it is the unchanged 0.9.0 copy. A leftover
+  `.git/ho-ag-experiments` in a project is unused and can be deleted.
+
+### Fixed (security) — found while reviewing experiment mode, independent of it
+- **`cd` was not followed**, since 0.1: `cd .claude && echo {} > settings.json` or
+  `cd .claude/hooks && rm bash-guard.mjs` switched guards off through relative paths.
+  `bash-guard` now tracks the working directory across the command line (`cd`, `pushd`, `~`)
+  and resolves relative paths before every guard and secret check; after a `cd` it cannot
+  follow (`cd "$DIR"`, `cd -`, `popd`), a relative write to a guard-only file name
+  (`settings.json`, `verify-commands`, hook and script names, `ho-ag-*`) is blocked.
+- **git global options hid the subcommand**: `git -C . clean -fd`, `git -C . checkout -- .`
+  and the like got through every git rule. Options before the subcommand (`-C`, `-c`,
+  `--git-dir`, `--work-tree`, `--no-pager`, …) are now skipped first.
+- `bash-guard`: a command inside `bash -c "…"` was analysed with a fixed depth of 1, so nested
+  shells never reached the depth limit, and the unused `depth` parameter showed up as an ESLint
+  warning in every project that lints `.claude/` (reported by `/ho-review` upstream).
+- The verify-gate's own state — its green-run marker `.git/ho-ag-verify-gate.pass` and its
+  session folder — was writable by the agent, so a green result could be forged. Both are now
+  write-protected like the guard layer.
+
 ## 0.9.0 — 2026-12-11
 
 ### Added

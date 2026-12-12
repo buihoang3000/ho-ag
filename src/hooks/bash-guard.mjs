@@ -9,7 +9,10 @@
 // (a quoted message, a heredoc of markdown, a grep pattern).
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { block, readInput, secretReason, isGuardFile, isGuardTarget, normalizeToken, GUARD_SCOPE } from './guard-lib.mjs';
+import {
+  block, readInput, secretReason, isGuardFile, isGuardTarget, normalizeToken, normalizePath,
+  GUARD_SCOPE, GUARD_BASENAMES,
+} from './guard-lib.mjs';
 
 const cmd = readInput()?.tool_input?.command;
 if (typeof cmd !== 'string' || cmd.trim() === '') process.exit(0);
@@ -176,6 +179,51 @@ function gitIgnored(absPath) {
   } catch { return false; }
 }
 
+// ---- Working directory across a command line. `cd .claude && echo {} > settings.json` writes
+// .claude/settings.json: relative paths are resolved against the directory the earlier `cd`s
+// lead to. A `cd` the hook cannot follow (`cd "$DIR"`, `cd -`, popd) makes the directory unknown.
+let segCwd = projectDir;
+let cwdKnown = true;
+const HOME = process.env.HOME || '';
+
+function followCd(words) {
+  const [bin, ...rest] = words.map((w) => w.v);
+  if (bin === 'popd') { cwdKnown = false; return; }
+  if (bin !== 'cd' && bin !== 'pushd') return;
+  const target = rest.filter((v) => !/^-[PLe@]+$/.test(v))[0];
+  if (target === undefined) { segCwd = HOME; return; }
+  if (target === '-' || /[$`]/.test(target)) { cwdKnown = false; return; }
+  const t = target.startsWith('~') ? HOME + target.slice(1) : target;
+  segCwd = path.resolve(segCwd, t);
+}
+
+// A path word as the guard should see it: relative paths resolved against the tracked cwd and
+// shown relative to the project when inside it (`.claude/settings.json`), absolute otherwise.
+function here(raw) {
+  const p = normalizePath(raw);
+  if (!p || p.startsWith('$')) return p;
+  const abs = p.startsWith('~') ? HOME + p.slice(1) : path.isAbsolute(p) ? p : (cwdKnown ? path.resolve(segCwd, p) : null);
+  if (abs === null) return p;
+  const rel = path.relative(projectDir, abs);
+  return rel === '' ? '.' : (!rel.startsWith('..') && !path.isAbsolute(rel) ? rel.split(path.sep).join('/') : abs);
+}
+const unknownCwdGuardName = (raw) => {
+  const p = normalizePath(raw);
+  return !cwdKnown && p && !path.isAbsolute(p) && !p.startsWith('~') && GUARD_BASENAMES.has(path.posix.basename(p));
+};
+const gFile = (raw) => isGuardFile(here(raw)) || unknownCwdGuardName(raw);
+const gTarget = (raw) => isGuardTarget(here(raw)) || unknownCwdGuardName(raw);
+const secretHere = (raw) => secretReason(raw) || secretReason(here(raw));
+
+const GIT_GLOBAL_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env', '--super-prefix']);
+function stripGitGlobals(rest) {
+  let i = 0;
+  while (i < rest.length && rest[i].v.startsWith('-')) {
+    i += GIT_GLOBAL_WITH_VALUE.has(rest[i].v) ? 2 : 1; // `--git-dir=x` is one word
+  }
+  return rest.slice(i);
+}
+
 // Regenerable output folders: deleting them never loses work.
 const BUILD_DIRS = new Set([
   'node_modules', '.next', 'out', 'dist', 'build', 'coverage', 'playwright-report', 'test-results',
@@ -199,10 +247,10 @@ const WRITE_CALL = /^(writeFileSync|writeFile|appendFileSync|appendFile|createWr
 function checkScriptText(text) {
   for (const m of text.matchAll(FILE_CALL)) {
     const [, fn, , file, , , mode] = m;
-    const reason = secretReason(file);
+    const reason = secretHere(file);
     if (reason) block(`script opens secret material: ${reason}`);
     const writes = WRITE_CALL.test(fn) || (fn === 'open' && /[wax+]/.test(mode || ''));
-    if (writes && isGuardFile(file)) block(`script writes to the guard layer ("${file}"; protected: ${GUARD_SCOPE}).`);
+    if (writes && gFile(file)) block(`script writes to the guard layer ("${file}"; protected: ${GUARD_SCOPE}).`);
   }
 }
 
@@ -210,7 +258,9 @@ function checkSegment(seg, next, heredocBodies, depth) {
   const ws = program(seg.words);
   if (ws.length === 0 && seg.redirects.length === 0) return;
   const bin = ws[0]?.v ?? '';
-  const args = ws.slice(1);
+  // git's global options come before the subcommand (`git -C <dir> merge …`, `git -c k=v push …`,
+  // `git --no-pager log`). Drop them so every git rule sees the subcommand first.
+  const args = bin === 'git' ? stripGitGlobals(ws.slice(1)) : ws.slice(1);
   const flags = args.filter(isFlag).map((w) => w.v);
   const plain = args.filter((w) => !isFlag(w));
 
@@ -235,7 +285,7 @@ function checkSegment(seg, next, heredocBodies, depth) {
       for (const w of plain) {
         const t = w.v;
         if (/[*?]/.test(t) || t.startsWith('~') || t.startsWith('$')) block(`recursive delete of "${t}" (wildcard or home path).`);
-        const abs = path.resolve(projectDir, t);
+        const abs = path.resolve(cwdKnown ? segCwd : projectDir, t);
         if (abs === projectDir || !abs.startsWith(projectDir + path.sep)) {
           block(`recursive delete outside the project or of the project itself ("${t}").`);
         }
@@ -272,13 +322,13 @@ function checkSegment(seg, next, heredocBodies, depth) {
     if (ws[0] && !ws[0].content) pathWords.push(ws[0].v);
   }
   for (const p of [...pathWords, ...seg.redirects]) {
-    const reason = secretReason(p);
+    const reason = secretHere(p);
     if (reason) block(`command touches secret material: ${reason}`);
   }
   // Inline scripts: python -c "...", node -e "...". A shell's -c / eval text is a command.
   const SHELLS = ['sh', 'bash', 'zsh', 'dash', 'eval'];
   for (const w of args) {
-    if (SHELLS.includes(bin) && !isFlag(w)) analyze(w.raw, 1);
+    if (SHELLS.includes(bin) && !isFlag(w)) analyze(w.raw, depth + 1);
     else checkScriptText(w.raw); // only matches real file-API calls such as open('...')
   }
 
@@ -304,12 +354,6 @@ function checkSegment(seg, next, heredocBodies, depth) {
       block(`\`git ${sub} .\` discards uncommitted changes.`);
     }
     if (sub === 'stash' && plain.some((w) => w.v === 'drop' || w.v === 'clear')) block('`git stash drop/clear` deletes stashed work.');
-    // Experiment code (/experiment, exp/ branches) is redone the standard way, never merged.
-    if (['merge', 'rebase', 'cherry-pick', 'pull'].includes(sub) &&
-        plain.slice(1).some((w) => /(^|\/)exp\//.test(w.v)) && !currentBranch().startsWith('exp/')) {
-      block(`\`git ${sub}\` of an exp/ branch into ${currentBranch() || 'this branch'}: experiment code ` +
-        'is not merged into real work. Redo it the standard way (see /experiment, "Làm chuẩn lại").');
-    }
     // `git stash -u/-a` also takes untracked (and with -a ignored) files off the disk. When the
     // guard layer is not committed yet, that removes it until `git stash pop`. Plain
     // `git stash` keeps untracked files and restores the committed guard, so it is left to the
@@ -364,15 +408,15 @@ function checkSegment(seg, next, heredocBodies, depth) {
   // 11. Changing the guard layer through the shell — its files and its folders (.claude,
   //     .claude/hooks, .claude/scripts). Reading or copying it out (cat, jq, cp -r to /tmp) is fine.
   const guardBlock = (what) => block(`${what} (protected: ${GUARD_SCOPE}).`);
-  if (seg.redirects.some(isGuardFile)) guardBlock('redirecting output into the guard layer');
+  if (seg.redirects.some(gFile)) guardBlock('redirecting output into the guard layer');
   const pathArgs = plain.filter((w) => !w.content).map((w) => w.v);
-  const touches = pathArgs.some(isGuardTarget);
+  const touches = pathArgs.some(gTarget);
   const WRITE_BINS = ['rm', 'rmdir', 'unlink', 'chmod', 'chown', 'chattr', 'chflags', 'truncate', 'tee', 'shred'];
   if (touches && WRITE_BINS.includes(bin)) guardBlock(`\`${bin}\` on the guard layer`);
   if (touches && (bin === 'sed' || bin === 'perl') && (hasShort(flags, 'i') || flags.some((f) => f.startsWith('--in-place')))) {
     guardBlock(`in-place edit of the guard layer with ${bin}`);
   }
-  if (['cp', 'mv', 'ln', 'install', 'rsync'].includes(bin) && pathArgs.length && isGuardTarget(pathArgs[pathArgs.length - 1])) {
+  if (['cp', 'mv', 'ln', 'install', 'rsync'].includes(bin) && pathArgs.length && gTarget(pathArgs[pathArgs.length - 1])) {
     guardBlock(`\`${bin}\` into the guard layer`);
   }
   if (bin === 'mv' && touches) guardBlock('moving or renaming the guard layer (it would stop loading)');
@@ -382,7 +426,7 @@ function checkSegment(seg, next, heredocBodies, depth) {
   if (bin === 'git' && ['checkout', 'restore', 'rm', 'mv', 'clean'].includes(plain[0]?.v) && touches) {
     guardBlock('git command that changes the guard layer');
   }
-  if (bin === 'dd' && args.some((w) => w.v.startsWith('of=') && isGuardFile(w.v.slice(3)))) guardBlock('dd into the guard layer');
+  if (bin === 'dd' && args.some((w) => w.v.startsWith('of=') && gFile(w.v.slice(3)))) guardBlock('dd into the guard layer');
 }
 
 // ---------------------------------------------------------------------------------------
@@ -398,9 +442,14 @@ function analyze(text, depth = 0) {
     else checkScriptText(b.text);
   }
   const segs = segmentsOf(withoutBodies);
+  if (depth === 0) {
+    segCwd = projectDir;
+    cwdKnown = true;
+  }
   for (let i = 0; i < segs.length; i++) {
     const own = bodies.filter((b) => segs[i].words.some((w) => w.raw && b.opener.includes(w.raw))).map((b) => b.text);
     checkSegment(segs[i], segs[i + 1], own, depth);
+    followCd(program(segs[i].words));
   }
   for (const sub of commandSubstitutions(withoutBodies)) analyze(sub, depth + 1);
 }

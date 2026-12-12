@@ -18,6 +18,12 @@
         "c88932a45f2ffeffa5c8da0944bd5c297be9d9efb7aaa75d10c1f47e97fe8b75",
         "ecb3736a5e7ccce5abd51a3e698edb72a4a09763b426afe6b1b76efc3148fb28"
       ]
+    },
+    ".claude/skills/experiment/SKILL.md": {
+      "removedIn": "0.10.0",
+      "sha256": [
+        "ba08a75fc495c2ce50f28c3ede0f5b3de6d08fb52c6a1599050305151156bf57"
+      ]
     }
   }
 }

@@ -1,6 +1,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { runHook, bash, gitRepo } from './helpers.mjs';
 
@@ -204,6 +205,11 @@ describe('guard layer survives recursive delete when .claude/ is git-ignored', (
     ['cp evil.mjs .claude/skills/../scripts/diff-coverage.mjs', 'block'],
     ['sed -i s/2/0/ .claude/skills/../hooks/bash-guard.mjs', 'block'],
     ['cat config/../.env', 'block'],
+    // the gate's own state cannot be forged
+    ['printf x > .git/ho-ag-verify-gate.pass', 'block'],
+    ['echo \'{"blocks":0}\' > /tmp/ho-ag-verify-gate/s.json', 'block'],
+    ["node -e \"require('fs').writeFileSync('.git/ho-ag-verify-gate.pass', 'x')\"", 'block'],
+    ['cat .git/ho-ag-verify-gate.pass', 'allow'],
     // reading or copying it out is fine
     ['cp -r .claude/hooks /tmp/backup', 'allow'],
     ['ls -la .claude/hooks', 'allow'],
@@ -245,24 +251,36 @@ describe('git stash cannot take an uncommitted guard layer off the disk', () => 
   }
 });
 
-describe('experiment code (exp/ branches) is never merged into real work', () => {
-  const onFeature = gitRepo({ branch: 'feat/cart' });
-  const onExp = gitRepo({ branch: 'exp/try-ws' });
-  for (const [dir, where, command, expected] of [
-    [onFeature, 'feat/cart', 'git merge exp/try-ws', 'block'],
-    [onFeature, 'feat/cart', 'git merge --squash exp/try-ws', 'block'],
-    [onFeature, 'feat/cart', 'git merge origin/exp/try-ws', 'block'],
-    [onFeature, 'feat/cart', 'git cherry-pick exp/try-ws', 'block'],
-    [onFeature, 'feat/cart', 'git rebase exp/try-ws', 'block'],
-    [onFeature, 'feat/cart', 'git pull origin exp/try-ws', 'block'],
-    [onFeature, 'feat/cart', 'git merge feat/other', 'allow'],
-    [onFeature, 'feat/cart', 'git switch -c exp/try-ws', 'allow'],
-    [onFeature, 'feat/cart', 'git diff exp/try-ws', 'allow'],          // reading it as a reference is fine
-    [onFeature, 'feat/cart', 'git show exp/try-ws:src/a.ts', 'allow'],
-    [onExp, 'exp/try-ws', 'git merge exp/other-idea', 'allow'],        // between experiments
-    [onExp, 'exp/try-ws', 'git rebase main', 'allow'],
+describe('relative paths after cd, and git global options, cannot get around the guard', () => {
+  const dir = gitRepo({ files: { 'src/a.ts': 'x\n', '.claude/hooks/bash-guard.mjs': 'x\n' } });
+  for (const [command, expected] of [
+    ['cd .claude && echo {} > settings.json', 'block'],
+    ['cd .claude/hooks && rm bash-guard.mjs', 'block'],
+    ['cd .git && echo x > ho-ag-verify-gate.pass', 'block'],
+    ['cd .claude && sed -i s/a/b/ settings.json', 'block'],
+    ['cd src && echo x > ../.claude/settings.json', 'block'],
+    ['cd .claude; mv hooks hooks-off', 'block'],
+    ['cd .claude && cp /tmp/x verify-commands', 'block'],
+    ['cd "$DIR" && echo {} > settings.json', 'block'],        // unknown dir: guard file names count
+    ['cd - && rm bash-guard.mjs', 'block'],
+    ['cd ~/.claude && echo {} > settings.json', 'block'],
+    ["cd .claude && python3 -c \"open('settings.json','w').write('{}')\"", 'block'],
+    ['cd .claude && rm -rf hooks', 'block'],
+    ['git -C . push origin main', 'block'],
+    ['git -C . clean -fd', 'block'],
+    ['git -C . checkout -- .', 'block'],
+    ['git -c core.pager=cat clean -fd', 'block'],
+    ['git --git-dir=.git --work-tree=. clean -f', 'block'],
+    // still fine
+    ['cd src && echo x > out.txt', 'allow'],
+    ['cd .claude && cat settings.json', 'allow'],
+    ['cd "$DIR" && npm test > test.log', 'allow'],
+    ['cd src && rm -rf node_modules', 'allow'],
+    ['cd /tmp && echo {} > settings.json', 'allow'],
+    ['git --no-pager log', 'allow'],
+    ['git -C . status', 'allow'],
   ]) {
-    test(`${expected}: ${command} (on ${where})`, () => {
+    test(`${expected}: ${command}`, () => {
       assert.equal(runHook('bash-guard', bash(command), dir).code, expected === 'block' ? 2 : 0);
     });
   }
@@ -278,6 +296,18 @@ describe('bare git push depends on the current branch', () => {
   });
   test('allow on a feature branch', () => {
     assert.equal(runHook('bash-guard', bash('git push'), gitRepo({ branch: 'feat/y' })).code, 0);
+  });
+});
+
+describe('nested shells', () => {
+  test('a command hidden two shells deep is still checked', () => {
+    assert.equal(runHook('bash-guard', bash(`bash -c "sh -c 'rm -rf src'"`), repo).code, 2);
+  });
+  test('very deep nesting stops at the depth limit instead of recursing on', () => {
+    let cmd = 'echo ok';
+    for (let i = 0; i < 12; i++) cmd = `bash -c ${JSON.stringify(cmd)}`;
+    const r = runHook('bash-guard', bash(cmd), repo);
+    assert.equal(r.code, 0, r.stderr);
   });
 });
 

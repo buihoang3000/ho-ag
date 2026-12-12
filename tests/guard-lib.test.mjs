@@ -30,6 +30,11 @@ const cases = [
   ['.claude/hooks/..', false, true],                // = .claude itself
   ['/p/.claude/a/b/../../hooks/x.mjs', true, false],
   ['.claude/hooks/../skills/verify/SKILL.md', false, false], // leaves the guard layer: fine
+  // the verify-gate's own state
+  ['.git/ho-ag-anything', true, false],
+  ['.git/ho-ag-verify-gate.pass', true, false],
+  ['/tmp/ho-ag-verify-gate/abc.json', true, false],
+  ['.git/config', false, false],
 ];
 
 describe('guard layer definition', () => {
