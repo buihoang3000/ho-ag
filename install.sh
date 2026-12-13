@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install the ho-ag Claude Code baseline into a target repository.
 #
-#   ./install.sh [--dry-run] [-y] <target-repo>
+#   ./install.sh [--dry-run] [-y] [--sandbox] <target-repo>
 #
 # Copies src/ into the target as CLAUDE.md, AGENTS.md and .claude/, adds the ho-ag lines to
 # .gitignore and stamps .claude/ho-ag-version. An existing file that differs is backed up to
@@ -17,18 +17,22 @@ VERSION="$(cat "$HERE/VERSION" 2>/dev/null || echo unknown)"
 
 DRY_RUN=0
 YES=0
+SANDBOX=0
 TARGET=""
 
 usage() {
-  echo "Usage: $0 [--dry-run] [-y] <target-repo>"
+  echo "Usage: $0 [--dry-run] [-y] [--sandbox] <target-repo>"
   echo "  --dry-run  show what would change, write nothing"
   echo "  -y         do not ask for confirmation"
+  echo "  --sandbox  also turn on Claude Code's Bash sandbox for this project, with the guard layer"
+  echo "             read-only (.claude/settings.local.json, this machine only)"
 }
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY_RUN=1 ;;
     -y|--yes) YES=1 ;;
+    --sandbox) SANDBOX=1 ;;
     -h|--help) usage; exit 0 ;;
     -*) echo "Unknown option: $1" >&2; usage >&2; exit 1 ;;
     *) [ -z "$TARGET" ] || { echo "Only one target allowed." >&2; exit 1; }; TARGET="$1" ;;
@@ -54,6 +58,11 @@ fi
 
 say "ho-ag $VERSION → $TARGET"
 [ $DRY_RUN -eq 1 ] && say "(dry run: nothing will be written)"
+# --sandbox merges into .claude/settings.local.json: refuse before copying anything if that file
+# cannot be read, so the install does not stop half way.
+if [ $SANDBOX -eq 1 ]; then
+  node "$HERE/scripts/merge-sandbox.mjs" --dry-run "$TARGET" >/dev/null || exit 1
+fi
 
 if [ $DRY_RUN -eq 0 ] && [ $YES -eq 0 ]; then
   if [ -t 0 ]; then
@@ -190,6 +199,14 @@ if [ $uses_prettier -eq 1 ]; then
   fi
 fi
 
+# --- Sandbox (opt-in) -------------------------------------------------------------------------
+if [ $SANDBOX -eq 1 ]; then
+  sandbox_args=""
+  [ $DRY_RUN -eq 1 ] && sandbox_args="--dry-run"
+  result="$(node "$HERE/scripts/merge-sandbox.mjs" $sandbox_args "$TARGET")" || exit 1
+  say "  sandbox    .claude/settings.local.json: $result"
+fi
+
 # --- Version stamp and manifest -----------------------------------------------------------
 # The manifest tells /ho-review which files are ho-ag's own tooling (reviewed separately and
 # reported back to ho-ag, never fixed in the project). AGENTS.md: only the ho-ag block.
@@ -211,6 +228,11 @@ if [ $DRY_RUN -eq 0 ]; then
   [ $updated -gt 0 ] && say "  - Merge anything you still need from the .bak files, then delete them."
   say "  - Commit CLAUDE.md, AGENTS.md and .claude/ so every machine gets the same rules."
   say "  - Inside Claude Code, run /permissions and /hooks to confirm they loaded."
+  if [ $SANDBOX -eq 1 ]; then
+    say "  - Sandbox: run /sandbox in Claude Code and check the 'Writes denied' row. Builds that write"
+    say "    outside the project (pnpm store, caches) or reach the network may need allowWrite or a"
+    say "    domain approval; see https://code.claude.com/docs/en/sandbox-setup"
+  fi
   if [ ! -f "$TARGET/.claude/verify-commands" ]; then
     say "  - Optional: turn on the verify-gate (Claude cannot finish while checks fail):"
     say "      cp .claude/verify-commands.example .claude/verify-commands   # then uncomment the checks"

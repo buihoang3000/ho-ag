@@ -39,7 +39,7 @@ export function runHook(hook, input, projectDir = tmp()) {
     env: { ...process.env, CLAUDE_PROJECT_DIR: projectDir },
     encoding: 'utf8',
   });
-  return { code: r.status, stderr: r.stderr };
+  return { code: r.status, stderr: r.stderr, stdout: r.stdout };
 }
 
 export const bash = (command) => ({ tool_name: 'Bash', tool_input: { command } });

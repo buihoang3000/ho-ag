@@ -3,6 +3,69 @@
 Versions follow SemVer: patch = fix in existing behavior, minor = new skill/agent/rule,
 major = change that needs action in installed repos.
 
+## 0.12.0 — 2026-12-13
+
+A review of 0.11 found 20+ shell commands that wrote the guard layer without being blocked. The
+cause was the design, not one rule: section 11 of `bash-guard` listed the commands that write
+(rm, cp, sed -i, …) and matched paths as text, and the shell has more ways to write a file and to
+spell a path than any list. This release turns the rule around and adds an optional OS-level
+layer under it.
+
+### Changed (security)
+- **Rule 11 is now an allowlist.** A command that names the guard layer must be one that only
+  reads it (`cat`, `grep`, `jq`, `diff`, `ls`, `git diff/log/show/status/add/commit`, `tar -c`,
+  `zip`, `unzip -l`, `sed`/`awk`/`perl`/`sort` without in-place or `-o`, running a guard script
+  such as `node .claude/scripts/diff-coverage.mjs`). Anything else is blocked: `curl -o`,
+  `wget -O`, `sort -o`, `ditto`, `7z -o`, `awk -i inplace`, `ex`/`vim`, `touch`, `prettier
+  --write`… Copies and unpacking are still judged by their destination only.
+- **Paths are resolved the way the shell would**, then checked:
+  - variables set earlier in the same command line (`D=.claude; rm $D/hooks/x`) and `$HOME`,
+    `$PWD`, `$TMPDIR`, `$CLAUDE_PROJECT_DIR`;
+  - braces and globs, expanded against the disk (`rm .cl*/h?oks/x`, `.claude/{hooks,x}`);
+  - option values: `-o.claude/x`, `--opt=.claude/x`, and shortened GNU long options
+    (`--target-dir=`, `--targ`, `--direct=`), a gap in 0.11.2's `-t` fix;
+  - `git -C <dir>`: relative paths are resolved from `<dir>`.
+- **Wrappers are looked through:** `env`, `timeout`, `nice`, `ionice`, `stdbuf`, `sudo`, `doas`,
+  `setsid`, `flock`, `watch`, `caffeinate` (with the values their options take), on top of
+  `command`/`exec`/`nohup`/`time`. `/bin/rm` is `rm`.
+- **`xargs`/`parallel`** take their paths from stdin: blocked when the pipeline before them names
+  `.claude`, otherwise asked (unless the command only reads, like `xargs wc -l`).
+- **Inline scripts** (`python -c`, `node -e`, `perl -e`, sed and awk programs, heredocs fed to an
+  interpreter) are blocked when they refer to the guard layer, including
+  `path.join('.claude', 'hooks')`. Before, only `open(...)`/`writeFile(...)` were caught.
+- **What cannot be worked out goes to the user** (a permission prompt with the reason): a path
+  from `$(…)`, backticks or a variable from an earlier Bash call in a command that writes, a
+  redirect to such a path, and relative paths after a `cd` the hook cannot follow.
+- **`git checkout -f` / `git switch -f` / `--discard-changes`** while the guard layer has
+  uncommitted changes are blocked, like `git reset --hard` (0.11.1). Switching to another commit
+  in that state asks first (the other commit may bring an older guard). Creating a branch at the
+  current commit (`checkout -b x`) and a committed, clean guard are unchanged.
+
+### Added
+- **`install.sh --sandbox`** (opt-in, per machine): turns on Claude Code's Bash sandbox in
+  `.claude/settings.local.json` with `denyWrite` for the guard layer and the verify-gate's state
+  (`scripts/merge-sandbox.mjs` keeps other settings; a file that is not JSON stops the install
+  before anything is copied). The operating system then refuses the write, however the command
+  is spelled. Costs and limits are in the README: writes only inside the project and the temp
+  folder, new network hosts ask first, and Claude can still ask to run a command outside the
+  sandbox (in `acceptEdits` that asks you).
+- `bash-guard` can answer with a permission prompt (`permissionDecision: "ask"`) instead of
+  allowing or blocking; a block anywhere in the same command still wins.
+- Commands whose changes are inside a file the hook does not read now ask first:
+  `git apply` / `git am` (a patch can rewrite `.claude/hooks/…`; reproduced), `patch`, and
+  `tar -x` / `unzip` / `cpio -i` / `7z x` into a folder that holds `.claude`.
+  `git apply --check`/`--stat`, `patch --dry-run`, `unzip -l/-t`, and unpacking into other
+  folders are unchanged. (Was 0.11.3, not released on its own.)
+
+### Tests
+- Blocks are checked for their **reason**, not only the exit code, and allows are checked for
+  not asking. This found one wrong result: `unzip -l` (list only) asked.
+- A **bypass corpus** keeps every command found in the review (81 cases, including wrappers and
+  backtick substitution, which had no test), plus everyday commands that must stay allowed.
+- **Known gaps** are listed as `test.todo`: a script written to a file and then run, names built
+  from pieces inside a script, project tools (`make`, `npm run …`) that write the guard, a
+  checkout of a branch with an older committed guard, archive members with `../`.
+
 ## 0.11.2 — 2026-12-12
 
 ### Fixed (security)

@@ -89,6 +89,50 @@ describe('install.sh', () => {
     assert.ok(!existsSync(path.join(target, 'CLAUDE.md')));
   });
 
+  test('--sandbox turns the Bash sandbox on with the guard layer read-only, keeping other settings', () => {
+    const target = gitRepo();
+    mkdirSync(path.join(target, '.claude'), { recursive: true });
+    writeFileSync(path.join(target, '.claude/settings.local.json'),
+      JSON.stringify({ permissions: { allow: ['Bash(make:*)'] }, sandbox: { filesystem: { denyWrite: ['secrets'] } } }));
+    const r = install(['-y', '--sandbox', target]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /sandbox +\.claude\/settings\.local\.json: updated/);
+    const s = JSON.parse(read(target, '.claude/settings.local.json'));
+    assert.equal(s.sandbox.enabled, true);
+    assert.deepEqual(s.permissions.allow, ['Bash(make:*)']);
+    for (const p of ['secrets', '.claude/hooks', '.claude/scripts', '.claude/settings.json', '.claude/settings.local.json',
+      '.claude/verify-commands', '.claude/coverage-exclude', '.git/ho-ag-verify-gate.pass']) {
+      assert.ok(s.sandbox.filesystem.denyWrite.includes(p), `denyWrite misses ${p}`);
+    }
+    assert.ok(s.sandbox.filesystem.denyWrite.some((p) => p.endsWith('ho-ag-verify-gate')), 'gate state folder');
+    const again = install(['-y', '--sandbox', target]);
+    assert.match(again.stdout, /settings\.local\.json: unchanged/);
+    assert.equal(JSON.parse(read(target, '.claude/settings.local.json')).sandbox.filesystem.denyWrite.length,
+      s.sandbox.filesystem.denyWrite.length);
+  });
+
+  test('--sandbox is opt-in, and a settings.local.json that is not JSON stops the install before copying', () => {
+    const plain = gitRepo();
+    assert.equal(install(['-y', plain]).status, 0);
+    assert.ok(!existsSync(path.join(plain, '.claude/settings.local.json')));
+    const broken = gitRepo();
+    mkdirSync(path.join(broken, '.claude'), { recursive: true });
+    writeFileSync(path.join(broken, '.claude/settings.local.json'), '{ not json');
+    const r = install(['-y', '--sandbox', broken]);
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /not valid JSON/);
+    assert.equal(read(broken, '.claude/settings.local.json'), '{ not json');
+    assert.ok(!existsSync(path.join(broken, 'CLAUDE.md')));
+  });
+
+  test('--sandbox --dry-run writes nothing', () => {
+    const target = gitRepo();
+    const r = install(['--dry-run', '--sandbox', target]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /sandbox +\.claude\/settings\.local\.json: added/);
+    assert.ok(!existsSync(path.join(target, '.claude')));
+  });
+
   test('bad arguments fail', () => {
     assert.notEqual(install([]).status, 0);
     assert.notEqual(install(['--nope', tmp()]).status, 0);

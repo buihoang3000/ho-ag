@@ -30,6 +30,7 @@ them). `install.sh` copies them into a target repo as `CLAUDE.md` + `.claude/`.
 cd ~/Documents/ho-ag
 ./install.sh --dry-run ~/code/my-app   # preview
 ./install.sh ~/code/my-app             # install (asks to confirm; -y skips the question)
+./install.sh --sandbox ~/code/my-app   # also turn on the Bash sandbox (see below)
 ```
 
 What it does:
@@ -43,6 +44,14 @@ What it does:
 - Adds to `.gitignore`: `CLAUDE.local.md`, `.claude/settings.local.json` and the `.bak` files.
 - Removes files an older ho-ag installed and no longer ships (listed in
   `legacy/obsolete.json`), but only when you did not change them.
+- `--sandbox` (opt-in, per machine): turns on Claude Code's Bash sandbox in
+  `.claude/settings.local.json` and makes the guard layer read-only there (`denyWrite`). The
+  guard hooks parse commands and can be talked around by unusual shell; the sandbox makes the
+  operating system refuse the write. Cost: shell commands can then only write inside the project
+  and the temp folder, and new network hosts ask first — check builds that use a global store or
+  cache (pnpm, Prisma) and database clients. Run `/sandbox` in Claude Code to see what it denies.
+  The sandbox is not a hard boundary either: Claude can ask to rerun a command outside it, and in
+  ho-ag's `acceptEdits` mode that asks you first.
 - If the project uses Prettier, adds `CLAUDE.md`, `AGENTS.md` and `.claude/` to
   `.prettierignore` so formatting never rewrites the agent instructions.
 - Writes the installed version to `.claude/ho-ag-version`.
